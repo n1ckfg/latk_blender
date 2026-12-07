@@ -23,14 +23,14 @@ def writeBrushStrokes(filepath=None, bake=True, roundValues=True, numPlaces=7, z
     #~
     return {'FINISHED'}
 
-def readBrushStrokes(filepath=None, resizeTimeline=True, useScaleAndOffset=True, doPreclean=False, limitPalette=0, globalScale=Vector((10.0, 10.0, 10.0)), globalOffset=Vector((0.0, 0.0, 0.0)), clearExisting=False, cleanFactor=0.01):
+def readBrushStrokes(filepath=None, resizeTimeline=True, useScaleAndOffset=True, doPreclean=False, limitPalette=0, globalScale=Vector((10.0, 10.0, 10.0)), globalOffset=Vector((0.0, 0.0, 0.0)), clearExisting=False, cleanFactor=0.01, radiusScale=0.1):
     latkObj = Latk()
     latkObj.read(filepath=filepath, useScaleAndOffset=useScaleAndOffset, globalScale=globalScale, globalOffset=globalOffset)
     #~
     if (doPreclean == True):
         latkObj.clean(epsilon=cleanFactor)
     #~
-    fromLatkToGp(la=latkObj, resizeTimeline=resizeTimeline, useScaleAndOffset=useScaleAndOffset, limitPalette=limitPalette, globalScale=globalScale, globalOffset=globalOffset, clearExisting=clearExisting)
+    fromLatkToGp(la=latkObj, resizeTimeline=resizeTimeline, useScaleAndOffset=useScaleAndOffset, limitPalette=limitPalette, globalScale=globalScale, globalOffset=globalOffset, clearExisting=clearExisting, radiusScale=radiusScale)
     #~
     if (resizeTimeline==True):
         doResizeTimeline()
@@ -95,7 +95,7 @@ def fromGpToLatk(bake=False, skipLocked=False, useScaleAndOffset=False, globalSc
     print("...end building Latk object from Grease Pencil.")           
     return la
 
-def fromLatkToGp(la=None, resizeTimeline=True, useScaleAndOffset=False, limitPalette=0, globalScale=(1.0, 1.0, 1.0), globalOffset=(0.0, 0.0, 0.0), clearExisting=False):
+def fromLatkToGp(la=None, resizeTimeline=True, useScaleAndOffset=False, limitPalette=0, globalScale=(1.0, 1.0, 1.0), globalOffset=(0.0, 0.0, 0.0), clearExisting=False, radiusScale=1.0):
     print("Begin building Grease Pencil from Latk object...")
     if (clearExisting == True):
         clearAll()
@@ -149,6 +149,7 @@ def fromLatkToGp(la=None, resizeTimeline=True, useScaleAndOffset=False, limitPal
                     #~
                     if (laPoint.pressure != None):
                         pressure = laPoint.pressure
+                    pressure *= radiusScale
                     if (laPoint.strength != None):
                         strength = laPoint.strength
                     if (laPoint.vertex_color != None):

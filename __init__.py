@@ -7,7 +7,7 @@ The Lightning Artist Toolkit was developed with support from:
    Ontario Arts Council
    Toronto Arts Council
    
-Copyright (c) 2023 Nick Fox-Gieg
+Copyright (c) 2025 Nick Fox-Gieg
 https://fox-gieg.com
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -30,8 +30,8 @@ along with the Lightning Artist Toolkit (Blender). If not, see
 bl_info = {
     "name": "latk_blender", 
     "author": "Nick Fox-Gieg",
-    "version": (0, 0, 4),
-    "blender": (4, 1, 0),
+    "version": (0, 0, 5),
+    "blender": (5, 0, 0),
     "description": "Import and export Latk format, import Tilt format",
     "category": "Animation"
 }
@@ -499,9 +499,9 @@ class LatkProperties(bpy.types.PropertyGroup):
     )
 
     thickness2: FloatProperty(
-        name="Thickness %",
+        name="Stroke Thickness",
         description="...",
-        default=5.0
+        default=0.02
     )
 
     Operation1: EnumProperty(
@@ -1383,22 +1383,22 @@ class LatkProperties_Panel(bpy.types.Panel):
 
 class ImportLatk(bpy.types.Operator, ImportHelper):
     """Load a Latk File"""
-    resizeTimeline = BoolProperty(name="Resize Timeline", description="Set in and out points", default=True)
-    useScaleAndOffset = BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
-    doPreclean = BoolProperty(name="Pre-Clean", description="Try to remove duplicate strokes and points", default=False)
-    cleanFactor = FloatProperty(name="Clean Factor", description="Strength of clean method", default=0.01)
-    clearExisting = BoolProperty(name="Clear Existing", description="Delete existing Grease Pencil strokes", default=False)
-    limitPalette = IntProperty(name="Limit Palette", description="Restrict number of colors (0 = unlimited)", default=256)
-
     bl_idname = "import_scene.latk"
     bl_label = "Import Latk"
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".json"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.latk;*.json",
             options={'HIDDEN'},
             )
+
+    resizeTimeline: BoolProperty(name="Resize Timeline", description="Set in and out points", default=True)
+    useScaleAndOffset: BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
+    doPreclean: BoolProperty(name="Pre-Clean", description="Try to remove duplicate strokes and points", default=False)
+    cleanFactor: FloatProperty(name="Clean Factor", description="Strength of clean method", default=0.01)
+    clearExisting: BoolProperty(name="Clear Existing", description="Delete existing Grease Pencil strokes", default=False)
+    limitPalette: IntProperty(name="Limit Palette", description="Restrict number of colors (0 = unlimited)", default=256)
 
     def execute(self, context):
         import latk_blender as la
@@ -1418,22 +1418,20 @@ class ImportLatk(bpy.types.Operator, ImportHelper):
 
 class ExportLatkJson(bpy.types.Operator, ExportHelper): # TODO combine into one class
     """Save a Latk Json File"""
-
-    bake = BoolProperty(name="Bake Frames", description="Bake Keyframes to All Frames", default=False)
-    #roundValues = BoolProperty(name="Limit Precision", description="Round Values to Reduce Filesize", default=False)    
-    #numPlaces = IntProperty(name="Number Places", description="Number of Decimal Places", default=7)
-    useScaleAndOffset = BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
-
     bl_idname = "export_scene.latkjson"
     bl_label = 'Export Latk Json'
     bl_options = {'PRESET'}
 
     filename_ext = ".json"
-
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.json",
             options={'HIDDEN'},
             )
+
+    bake: BoolProperty(name="Bake Frames", description="Bake Keyframes to All Frames", default=False)
+    #roundValues: BoolProperty(name="Limit Precision", description="Round Values to Reduce Filesize", default=False)
+    #numPlaces: IntProperty(name="Number Places", description="Number of Decimal Places", default=7)
+    useScaleAndOffset: BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
 
     def execute(self, context):
         import latk_blender as la
@@ -1452,22 +1450,20 @@ class ExportLatkJson(bpy.types.Operator, ExportHelper): # TODO combine into one 
 
 class ExportLatk(bpy.types.Operator, ExportHelper):  # TODO combine into one class
     """Save a Latk File"""
-
-    bake = BoolProperty(name="Bake Frames", description="Bake Keyframes to All Frames", default=False)
-    #roundValues = BoolProperty(name="Limit Precision", description="Round Values to Reduce Filesize", default=False)    
-    #numPlaces = IntProperty(name="Number Places", description="Number of Decimal Places", default=7)
-    useScaleAndOffset = BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
-
     bl_idname = "export_scene.latk"
     bl_label = 'Export Latk'
     bl_options = {'PRESET'}
 
     filename_ext = ".latk"
-
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.latk",
             options={'HIDDEN'},
             )
+
+    bake: BoolProperty(name="Bake Frames", description="Bake Keyframes to All Frames", default=False)
+    #roundValues: BoolProperty(name="Limit Precision", description="Round Values to Reduce Filesize", default=False)
+    #numPlaces: IntProperty(name="Number Places", description="Number of Decimal Places", default=7)
+    useScaleAndOffset: BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
 
     def execute(self, context):
         import latk_blender as la
@@ -1492,13 +1488,13 @@ class ImportTiltBrush(bpy.types.Operator, ImportHelper):
 
     #filename_ext = ".json"
     filename_ext = ".tilt"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             #default="*.tilt;*.json",
             default="*.tilt",
             options={'HIDDEN'},
             )
 
-    vertSkip = IntProperty(name="Read Vertices", description="Read every n vertices", default=1)
+    vertSkip: IntProperty(name="Read Vertices", description="Read every n vertices", default=1)
 
     def execute(self, context):
         import latk_blender as la
@@ -1518,14 +1514,14 @@ class ImportASC(bpy.types.Operator, ImportHelper):
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".asc"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.asc;*.xyz",
             options={'HIDDEN'},
             )
 
-    importAsGP = BoolProperty(name="Import as GP", description="Create Grease Pencil strokes instead of vertices", default=True)
-    vertexColor = BoolProperty(name="Vertex Colors", description="Use vertex colors per point, instead of stroke colors", default=True)
-    strokeLength = IntProperty(name="Points per Stroke", description="Group every n points into strokes", default=10)
+    importAsGP: BoolProperty(name="Import as GP", description="Create Grease Pencil strokes instead of vertices", default=True)
+    vertexColor: BoolProperty(name="Vertex Colors", description="Use vertex colors per point, instead of stroke colors", default=True)
+    strokeLength: IntProperty(name="Points per Stroke", description="Group every n points into strokes", default=10)
 
     def execute(self, context):
         import latk_blender as la
@@ -1542,18 +1538,17 @@ class ImportASC(bpy.types.Operator, ImportHelper):
 
 class ExportASC(bpy.types.Operator, ExportHelper):
     """Save an ASC point cloud"""
-
     bl_idname = "export_scene.asc"
     bl_label = 'Export ASC'
     bl_options = {'PRESET'}
 
     filename_ext = ".asc"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.asc",
             options={'HIDDEN'},
             )
 
-    vertexColor = BoolProperty(name="Vertex Colors", description="Use vertex colors per point, instead of stroke colors", default=True)
+    vertexColor: BoolProperty(name="Vertex Colors", description="Use vertex colors per point, instead of stroke colors", default=True)
 
     def execute(self, context):
         import latk_blender as la
@@ -1568,18 +1563,17 @@ class ExportASC(bpy.types.Operator, ExportHelper):
 
 class ExportAfterEffects(bpy.types.Operator, ExportHelper):
     """Save an After Effects JSX File"""
-
     bl_idname = "export_scene.aejsx"
     bl_label = 'Export After Effects JSX'
     bl_options = {'PRESET'}
 
     filename_ext = ".jsx"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.jsx",
             options={'HIDDEN'},
             )
 
-    useNulls = BoolProperty(name="Use 3D Nulls", description="Use nulls to store 3D data in AE", default=False)
+    useNulls: BoolProperty(name="Use 3D Nulls", description="Use nulls to store 3D data in AE", default=False)
 
     def execute(self, context):
         import latk_blender as la
@@ -1600,12 +1594,12 @@ class ImportSculptrVR(bpy.types.Operator, ImportHelper):
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".csv"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.csv",
             options={'HIDDEN'},
             )
 
-    strokeLength = IntProperty(name="Points per Stroke", description="Group every n points into strokes", default=1)
+    strokeLength: IntProperty(name="Points per Stroke", description="Group every n points into strokes", default=1)
 
     def execute(self, context):
         import latk_blender as la
@@ -1620,22 +1614,21 @@ class ImportSculptrVR(bpy.types.Operator, ImportHelper):
 
 class ExportSculptrVR(bpy.types.Operator, ExportHelper):
     """Save a SculptrVR CSV"""
-
     bl_idname = "export_scene.sculptrvr"
     bl_label = 'Export SculptrVR CSV'
     bl_options = {'PRESET'}
 
     filename_ext = ".csv"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.csv",
             options={'HIDDEN'},
             )
 
-    sphereRadius = FloatProperty(name="Sphere Radius", description="Sphere Radius (min 0.01)", default=10)
-    octreeSize = IntProperty(name="Octree Size", description="Octree Size (0-19)", default=7)
-    vol_scale = FloatProperty(name="Volume Scale", description="Volume Scale (0-1)", default=0.33)
-    mtl_val = IntProperty(name="Material", description="Material Value (127, 254, or 255)", default=255)
-    file_format = EnumProperty(
+    sphereRadius: FloatProperty(name="Sphere Radius", description="Sphere Radius (min 0.01)", default=10)
+    octreeSize: IntProperty(name="Octree Size", description="Octree Size (0-19)", default=7)
+    vol_scale: FloatProperty(name="Volume Scale", description="Volume Scale (0-1)", default=0.33)
+    mtl_val: IntProperty(name="Material", description="Material Value (127, 254, or 255)", default=255)
+    file_format: EnumProperty(
         name="File Format",
         items=(
             ("SPHERE", "Sphere per Voxel", "Recommended", 0),
@@ -1668,7 +1661,7 @@ class ImportNorman(bpy.types.Operator, ImportHelper):
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".json"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.json",
             options={'HIDDEN'},
             )
@@ -1690,7 +1683,7 @@ class ImportVRDoodler(bpy.types.Operator, ImportHelper):
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".obj"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.obj",
             options={'HIDDEN'},
             )
@@ -1706,19 +1699,19 @@ class ImportVRDoodler(bpy.types.Operator, ImportHelper):
 
 class ImportSvg(bpy.types.Operator, ImportHelper):
     """Load an SVG image to Grease Pencil"""
-    useScaleAndOffset = BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
-    doPreclean = BoolProperty(name="Pre-Clean", description="Try to remove duplicate strokes and points", default=True)
-    cleanFactor = FloatProperty(name="Clean Factor", description="Strength of clean method", default=0.001)
-
     bl_idname = "import_scene.svg"
     bl_label = "Import SVG"
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".svg"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.svg",
             options={'HIDDEN'},
             )
+
+    useScaleAndOffset: BoolProperty(name="Use Scale and Offset", description="Compensate scale for Blender viewport", default=True)
+    doPreclean: BoolProperty(name="Pre-Clean", description="Try to remove duplicate strokes and points", default=True)
+    cleanFactor: FloatProperty(name="Clean Factor", description="Strength of clean method", default=0.001)
 
     def execute(self, context):
         import latk_blender as la
@@ -1740,13 +1733,13 @@ class ImportGml(bpy.types.Operator, ImportHelper):
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".gml"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.gml",
             options={'HIDDEN'},
             )
 
-    sequenceAnim = BoolProperty(name="Sequence in Time", description="Create a new frame for each stroke", default=False)
-    splitStrokes = BoolProperty(name="Split Strokes", description="Split animated strokes to layers", default=False)
+    sequenceAnim: BoolProperty(name="Sequence in Time", description="Create a new frame for each stroke", default=False)
+    splitStrokes: BoolProperty(name="Split Strokes", description="Split animated strokes to layers", default=False)
                 
     def execute(self, context):
         import latk_blender as la
@@ -1763,18 +1756,17 @@ class ImportGml(bpy.types.Operator, ImportHelper):
 
 class ExportGml(bpy.types.Operator, ExportHelper):
     """Save a GML File"""
-
     bl_idname = "export_scene.gml"
     bl_label = 'Export Gml'
     bl_options = {'PRESET'}
 
     filename_ext = ".gml"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.gml",
             options={'HIDDEN'},
             )
 
-    make2d = BoolProperty(name="Make 2D", description="Project Coordinates to Camera View", default=False)
+    make2d: BoolProperty(name="Make 2D", description="Project Coordinates to Camera View", default=False)
 
     def execute(self, context):
         import latk_blender as la
@@ -1790,18 +1782,17 @@ class ExportGml(bpy.types.Operator, ExportHelper):
 
 class ExportFbxSequence(bpy.types.Operator, ExportHelper):
     """Save an FBX Sequence"""
-
     bl_idname = "export_scene.fbx_sequence"
     bl_label = 'Export FBX Sequence'
     bl_options = {'PRESET'}
 
     filename_ext = ".fbx"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.fbx",
             options={'HIDDEN'},
             )
 
-    sketchFab = BoolProperty(name="Sketchfab List", description="Generate list for Sketchfab animation", default=True)
+    sketchFab: BoolProperty(name="Sketchfab List", description="Generate list for Sketchfab animation", default=True)
 
     def execute(self, context):
         import latk_blender as la
@@ -1817,13 +1808,12 @@ class ExportFbxSequence(bpy.types.Operator, ExportHelper):
 
 class ExportUnrealXYZ(bpy.types.Operator, ExportHelper):
     """Save an ASC point cloud"""
-
     bl_idname = "export_scene.xyz"
     bl_label = 'Export Unreal XYZ'
     bl_options = {'PRESET'}
 
     filename_ext = ".xyz"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.xyz",
             options={'HIDDEN'},
             )
@@ -1839,13 +1829,12 @@ class ExportUnrealXYZ(bpy.types.Operator, ExportHelper):
 
 class ExportSvg(bpy.types.Operator, ExportHelper):
     """Save an SVG SMIL File"""
-
     bl_idname = "export_scene.svg"
     bl_label = 'Export Svg'
     bl_options = {'PRESET'}
 
     filename_ext = ".svg"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.svg",
             options={'HIDDEN'},
             )
@@ -1868,7 +1857,7 @@ class ImportPainter(bpy.types.Operator, ImportHelper):
     bl_options = {'PRESET', 'UNDO'}
 
     filename_ext = ".txt"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.txt",
             options={'HIDDEN'},
             )
@@ -1885,13 +1874,12 @@ class ImportPainter(bpy.types.Operator, ImportHelper):
 
 class ExportPainter(bpy.types.Operator, ExportHelper):
     """Save a Painter script"""
-
     bl_idname = "export_scene.painter"
     bl_label = 'Export Painter'
     bl_options = {'PRESET'}
 
     filename_ext = ".txt"
-    filter_glob = StringProperty(
+    filter_glob: StringProperty(
             default="*.txt",
             options={'HIDDEN'},
             )
