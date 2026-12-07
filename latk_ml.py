@@ -1117,8 +1117,7 @@ def doInference004(name, net1, net2=None):
             outputUrl = os.path.join(bpy.app.tempdir, "intermediate.png")
             cv2.imwrite(outputUrl, result)
             result = cv2.imread(outputUrl)
-        else:
-            result = net2.detect(result)
+        result = net2.detect(result)
 
     outputUrl = os.path.join(bpy.app.tempdir, "output.png")
     cv2.imwrite(outputUrl, result)
@@ -1153,7 +1152,7 @@ def doInference004(name, net1, net2=None):
     separatedStrokeColors = []
 
     # raycasting needs cursor at world origin
-    origCursorLocation = bpy.context.scene.cursor.location
+    origCursorLocation = bpy.context.scene.cursor.location.copy()
     bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
     
     for target in bpy.data.objects:
@@ -1188,22 +1187,22 @@ def doInference004(name, net1, net2=None):
                     originalStrokes.append(newStroke)
                     originalStrokeColors.append(newStrokeColor)
 
-        for i in range(0, len(originalStrokes)):
-            separatedTempStrokes, separatedTempStrokeColors = separatePointsByDistance(originalStrokes[i], originalStrokeColors[i], latk_settings.distThreshold)
+    for i in range(0, len(originalStrokes)):
+        separatedTempStrokes, separatedTempStrokeColors = separatePointsByDistance(originalStrokes[i], originalStrokeColors[i], latk_settings.distThreshold)
 
-            for j in range(0, len(separatedTempStrokes)):
-                separatedStrokes.append(separatedTempStrokes[j])
-                separatedStrokeColors.append(separatedTempStrokeColors[j])
+        for j in range(0, len(separatedTempStrokes)):
+            separatedStrokes.append(separatedTempStrokes[j])
+            separatedStrokeColors.append(separatedTempStrokeColors[j])
 
-        for i in range(0, len(separatedStrokes)):
-            laPoints = []
-            for j in range(0, len(separatedStrokes[i])):
-                laPoint = latk.LatkPoint(separatedStrokes[i][j])
-                laPoint.vertex_color = separatedStrokeColors[i][j]
-                laPoints.append(laPoint)
+    for i in range(0, len(separatedStrokes)):
+        laPoints = []
+        for j in range(0, len(separatedStrokes[i])):
+            laPoint = latk.LatkPoint(separatedStrokes[i][j])
+            laPoint.vertex_color = separatedStrokeColors[i][j]
+            laPoints.append(laPoint)
 
-            if (len(laPoints) > 1):
-                laFrame.strokes.append(latk.LatkStroke(laPoints))
+        if (len(laPoints) > 1):
+            laFrame.strokes.append(latk.LatkStroke(laPoints))
 
     bpy.context.scene.cursor.location = origCursorLocation
     return laFrame
@@ -1222,6 +1221,12 @@ def doVoxelOpCore(name, context, allFrames=False):
 
     net1 = None
     obj = ss()
+    if not obj or obj.type != 'MESH':
+        raise ValueError("Select a mesh object before running 003 inference.")
+    if (op1 != "none"):
+        net1 = loadModel003(name)
+        dims = latk_settings.dims
+
     la = latk.Latk(init=False)
     gp = fromLatkToGp(la, resizeTimeline = False)
 

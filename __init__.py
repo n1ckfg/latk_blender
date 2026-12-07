@@ -755,7 +755,11 @@ class Latk_Button_AllFrames_003(bpy.types.Operator):
             latk_ml.doVoxelOpCore(__name__, context, allFrames=True)
             setThickness(latk_settings.thickness2, True)
         except Exception as error:
-            print(error)
+            import traceback
+            print(f"Error in allframes003: {error}")
+            traceback.print_exc()
+            self.report({'ERROR'}, str(error))
+            return {'CANCELLED'}
         return {'FINISHED'}
 
 
@@ -771,7 +775,11 @@ class Latk_Button_SingleFrame_003(bpy.types.Operator):
             latk_ml.doVoxelOpCore(__name__, context, allFrames=False)
             setThickness(latk_settings.thickness2)
         except Exception as error:
-            print(error)
+            import traceback
+            print(f"Error in singleframe003: {error}")
+            traceback.print_exc()
+            self.report({'ERROR'}, str(error))
+            return {'CANCELLED'}
         return {'FINISHED'}
 
 
@@ -798,7 +806,11 @@ class Latk_Button_AllFrames_004(bpy.types.Operator):
             fromLatkToGp(la, resizeTimeline=False)
             setThickness(latk_settings.thickness2, True)
         except Exception as error:
-            print(error)
+            import traceback
+            print(f"Error in allframes004: {error}")
+            traceback.print_exc()
+            self.report({'ERROR'}, str(error))
+            return {'CANCELLED'}
         return {'FINISHED'}
 
 
@@ -825,6 +837,8 @@ class Latk_Button_SingleFrame_004(bpy.types.Operator):
             import traceback
             print(f"Error in singleframe004: {error}")
             traceback.print_exc()
+            self.report({'ERROR'}, str(error))
+            return {'CANCELLED'}
         return {'FINISHED'}
 
 
