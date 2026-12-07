@@ -16,8 +16,8 @@ def drawCoords(coords=None, color=None, frame=None, layer=None):
             layer = getActiveLayer()
             if not layer:
                 gp = getActiveGp()
-                layer = gp.layers.new("GP_Layer")
-                gp.layers.active = layer
+                layer = gp.data.layers.new("GP_Layer")
+                gp.data.layers.active = layer
         if not frame:
             frame = getActiveFrame()
             if not frame:
@@ -175,10 +175,10 @@ def distributeStrokes(pointStep=10, step=1, minPointStep=2):
                 #~
                 for l in range(0, strokeCounter):
                     try:
-                        createStroke(layer.frames[0].strokes[l].points, layer.frames[0].strokes[l].color.color, layer.frames[outLoc])#newStroke.color.color)
+                        createStroke(layer.frames[0].drawing.strokes[l].points, layer.frames[0].drawing.strokes[l].color.color, layer.frames[outLoc])#newStroke.color.color)
                     except:
                         pass
-                newStroke = layer.frames[0].strokes[strokeCounter]
+                newStroke = layer.frames[0].drawing.strokes[strokeCounter]
                 newPoints = []
                 for l in range(0, len(newStroke.points)):
                     if (l < j * pointStep):

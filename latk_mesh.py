@@ -17,6 +17,109 @@ def binvoxToVerts(target=None):
 def vertsToBinvox(target=None):
     pass
 
+# The names our own importers and the point cloud formats we read write their
+# colors under. Anything else falls back to the mesh's active color attribute.
+COLOR_ATTRIBUTE_NAMES = ("Col", "Cd", "rgba", "Attribute")
+
+def getColorAttribute(mesh):
+    """The color attribute to read colors from, whatever domain it lives on."""
+    attrs = getattr(mesh, "color_attributes", None)
+    if (attrs == None or len(attrs) == 0):
+        return None
+    #~
+    for name in COLOR_ATTRIBUTE_NAMES:
+        layer = attrs.get(name)
+        if (layer != None):
+            return layer
+    #~
+    try:
+        if (attrs.active_color != None):
+            return attrs.active_color
+    except:
+        pass
+    #~
+    return attrs[0]
+
+def getVertexColors(mesh):
+    """Per-vertex linear rgba from the mesh's color attribute, or None.
+
+    Reads through mesh.color_attributes, which sees every kind of color a mesh
+    can carry. The legacy bm.loops.layers.color accessor this used to go
+    through only sees corner-domain byte layers, so a mesh colored the way
+    Blender colors meshes now - the Color Attribute panel makes a float layer
+    on the vertex domain, and that's what the ply, obj and glTF importers write
+    too - read back as flat white.
+
+    foreach_get("color") hands back linear values for byte and float layers
+    alike, which is the space Grease Pencil vertex colors are in, so nothing
+    needs converting on the way out.
+    """
+    layer = getColorAttribute(mesh)
+    if (layer == None or len(layer.data) == 0):
+        return None
+    #~
+    count = len(layer.data)
+    raw = np.empty(count * 4, dtype=np.float32)
+    layer.data.foreach_get("color", raw)
+    raw = np.array(raw, dtype=np.float64).reshape(-1, 4)
+    #~
+    numVerts = len(mesh.vertices)
+    if (layer.domain != "CORNER"):
+        if (count < numVerts): # pad a short layer rather than mismatching
+            pad = np.repeat(raw[-1:], numVerts - count, axis=0)
+            raw = np.concatenate([raw, pad], axis=0)
+        return raw[:numVerts]
+    #~
+    # Corner colors: average the loops meeting at each vertex, so a seam
+    # between two shaded faces doesn't depend on which loop we happened to hit.
+    loopVerts = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("vertex_index", loopVerts)
+    colors = np.zeros((numVerts, 4), dtype=np.float64)
+    for channel in range(0, 4):
+        colors[:, channel] = np.bincount(loopVerts, weights=raw[:len(loopVerts), channel], minlength=numVerts)
+    counts = np.bincount(loopVerts, minlength=numVerts).astype(np.float64)
+    counts[counts == 0.0] = 1.0 # a loose vertex keeps its zero
+    return colors / counts[:, None]
+
+def getUvColors(obj, mesh):
+    """Per-vertex rgba sampled from the object's texture, or None."""
+    images = getUvImages(obj)
+    if (len(images) == 0):
+        return None
+    #~
+    try:
+        image = images[obj.active_material.node_tree.nodes["Image Texture"].image.name]
+    except:
+        return None
+    #~
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    uv_layer = bm.loops.layers.uv.active
+    if (uv_layer == None):
+        bm.free()
+        return None
+    #~
+    colors = []
+    for vert in bm.verts: # the bmesh vert knows its own uv coordinate
+        uv = uv_from_vert_first(uv_layer, vert)
+        if (uv == None):
+            colors.append((1.0, 1.0, 1.0, 1.0))
+            continue
+        pixel = getPixelFromUvArray(image, uv[0], uv[1])
+        colors.append((pixel[0], pixel[1], pixel[2], pixel[3]))
+    bm.free()
+    #~
+    return np.array(colors, dtype=np.float64)
+
+def getMaterialColors(obj, count):
+    """The object's material color, repeated once per vertex."""
+    newcol = None
+    try:
+        newcol = Vector(getMtlColor(obj.data.materials[0]))
+    except:
+        newcol = Vector((1.0, 1.0, 1.0, 1.0))
+    return np.array([newcol for i in range(0, count)], dtype=np.float64)
+
 def getVertices(obj=None, fast=False, getColors=False, useBmesh=False, worldSpace=True):
     if not obj:
         obj = ss()
@@ -29,110 +132,36 @@ def getVertices(obj=None, fast=False, getColors=False, useBmesh=False, worldSpac
         obj.data.vertices.foreach_get('co', verts)  
         verts.shape = shape  
         if (worldSpace == True):
-            return np.array([mat @ v for v in verts])  
+            # foreach_get hands back plain rows, which a Matrix won't multiply.
+            return np.array([mat @ Vector(v) for v in verts])
         else:
             return np.array(verts)
-    elif useBmesh == True or getColors == True:
+    elif getColors == True:
+        # Vertices come back in the mesh's own order, so colors index the same
+        # way the verts do and the caller can still match faces to them.
+        mesh = obj.data
+        count = len(mesh.vertices)
+        verts = np.empty(count * 3, dtype=np.float64)
+        mesh.vertices.foreach_get("co", verts)
+        verts.shape = (count, 3)
+        if (worldSpace == True):
+            verts = np.array([mat @ Vector(v) for v in verts])
+
+        colors = getVertexColors(mesh) # first, look for vertex colors
+        if (colors is None and len(mesh.polygons) > 0):
+            colors = getUvColors(obj, mesh) # then look for textures
+        if (colors is None):
+            colors = getMaterialColors(obj, count) # then the material settings
+
+        return np.array(verts), np.array(colors)
+    elif useBmesh == True:
         bm = bmesh.new()
         bm.from_mesh(obj.data)
 
-        # https://blender.stackexchange.com/questions/211852/list-vertex-colors-from-a-bmesh
-        if (getColors == True):
-            colors = []
-            vertIndices = []
-            sortedVerts = []
-            verts = None
-
-            if (worldSpace == True):
-                verts = np.array([mat @ v.co for v in bm.verts])  
-            else:
-                verts = np.array([v.co for v in bm.verts])  
-
-            tris = bm.calc_loop_triangles()
-                                     
-            if (len(tris) > 0): # First, look for faces.
-                if (len(bm.loops.layers.color.items()) > 0): # Next, look for vertex colors.
-                    for name, cl in bm.loops.layers.color.items():
-                        for tri in tris:
-                            for loop in tri:
-                                # You can get the following properties this way:
-                                # loop.index, loop.face.index, loop.edge.index, loop.vert.index, loop[cl][:]
-                                addNewVertex = True
-                                newIndex = loop.vert.index
-                                for vertIndex in vertIndices:
-                                    if (newIndex == vertIndex):
-                                        addNewVertex = False
-                                        break
-
-                                if (addNewVertex == True):     
-                                    vertIndices.append(newIndex)   
-                                    sortedVerts.append(verts[newIndex])
-                                    newcol = Vector(loop[cl][:])                 
-                                    colors.append(newcol * newcol) 
-                else: # Then look for textures.
-                    sortedVerts = np.array(verts) #.copy()
-                    images = getUvImages(obj)    
-
-                    if (len(images) > 0):
-                        lastcol = (0,0,0,1)    
-                        uv_layer = bm.loops.layers.uv.active
-
-                        for vert in bm.verts: # The original bmesh vert object retains information about its corresponding uv coordinate                                   
-                            uv = uv_from_vert_first(uv_layer, vert)
-                            pixel = getPixelFromUvArray(images[obj.active_material.node_tree.nodes["Image Texture"].image.name], uv[0], uv[1])                
-                            newcol = Vector((pixel[0], pixel[1], pixel[2], pixel[3]))
-                            colors.append(newcol * newcol)                  
-                            lastcol = newcol
-                            #except:
-                                #colors.append(lastcol)     
-                    else: # As a backup, try to find a color in the material settings.
-                        newcol = None
-                        try: 
-                            newcol = Vector(getMtlColor(obj.data.materials[0]))
-                        except:
-                            newcol = Vector((1,1,1,1))                               
-                        colors = np.array([newcol for v in sortedVerts]) # material colors don't start out too bright
-
-            else: # There are no faces, so this is a point cloud.                
-                sortedVerts = np.array(verts) #.copy()
-
-                # Check if the point cloud has color attributes with a known name.
-                attr = obj.data.attributes
-                attr_col = None
-                try:
-                    attr_col = attr["Col"].data
-                except:
-                    try:
-                        attr_col = attr["Cd"].data
-                    except:
-                        try:
-                            attr_col = attr["rgba"].data
-                        except:
-                            try:
-                                attr_col = attr["Attribute"].data
-                            except:
-                                attr_col = None
-
-                if not attr_col:
-                    # As a backup, try to find a color in the material settings.
-                    newcol = None
-                    try:
-                        newcol = getMtlColor(mesh.materials[0])
-                    except:
-                        newcol = Vector((1,1,1,1))
-                    colors = np.array([newcol for v in sortedVerts])  # material colors don't start out too bright
-                else:
-                    for col in attr_col:
-                        colvec = col.color
-                        newcol = Vector((colvec[0], colvec[1], colvec[2], colvec[3]))
-                        colors.append(newcol * newcol) # Quick fix because the colors are too light
-
-            return np.array(sortedVerts), np.array(colors) 
+        if (worldSpace == True):
+            return np.array([mat @ v.co for v in bm.verts])  
         else:
-            if (worldSpace == True):
-                return np.array([mat @ v.co for v in bm.verts])  
-            else:
-                return np.array([v.co for v in bm.verts])  
+            return np.array([v.co for v in bm.verts])  
     else:
         if (worldSpace == True):
             return np.array([mat @ v.co for v in obj.data.vertices])  
@@ -490,7 +519,6 @@ def gpMesh(_thickness=0.1, _resolution=1, _bevelResolution=0, _bakeMesh=True, _d
                     mat = None
                     if (_consolidateMtl==False):
                        mat = bpy.data.materials.new("new_mtl")
-                       mat.diffuse_color = strokeColor
                     else:
                         for oldMat in bpy.data.materials:
                             if (compareTuple(strokeColor, oldMat.diffuse_color) == True):
@@ -498,7 +526,9 @@ def gpMesh(_thickness=0.1, _resolution=1, _bevelResolution=0, _bakeMesh=True, _d
                                 break
                         if (mat == None):
                             mat = bpy.data.materials.new("share_mtl")
-                            mat.diffuse_color = strokeColor  
+                    # diffuse_color alone only drives the solid viewport, so the
+                    # shader's base color has to be set too or this renders gray.
+                    setMtlBaseColor(mat, strokeColor)
                     latk_ob.data.materials.append(mat)
                     # ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
                     #~   
@@ -748,7 +778,7 @@ def getGeometryCenter(obj):
     if obj.type == 'MESH':
         for vert in obj.data.vertices:
             wmtx = obj.matrix_world
-            worldCoord = vert.co * wmtx
+            worldCoord = wmtx @ vert.co
             sumWCoord[0] += worldCoord[0]
             sumWCoord[1] += worldCoord[1]
             sumWCoord[2] += worldCoord[2]
@@ -893,6 +923,12 @@ def makeCurve(coords, pressures=None, resolution=2, thickness=0.1, bevelResoluti
         except:
             pass
     if (bake==True):
+        # convert() acts on the whole selection, so anything still selected from
+        # before gets baked too - including the Grease Pencil object we're
+        # reading the strokes from. Narrow the selection to this curve first.
+        bpy.ops.object.select_all(action='DESELECT')
+        bpy.context.view_layer.objects.active = latk_ob
+        latk_ob.select_set(True)
         bpy.ops.object.convert(target="MESH")
     return latk_ob
 
@@ -937,7 +973,7 @@ def cubesToVerts(target=None, cubeScale=0.25, posScale=0.01):
         cube = ss()
         cube.scale = (cubeScale * target.scale[0],cubeScale * target.scale[1],cubeScale * target.scale[2])
         cube.rotation_euler = target.rotation_euler
-        cube.location = mat * vert.co
+        cube.location = mat @ vert.co
 
 def randomMetaballs():
     # http://blenderscripting.blogspot.com/2012/09/tripping-metaballs-python.html

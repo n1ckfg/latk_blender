@@ -67,7 +67,9 @@ from . latk_svg import *
 try:
     from . import latk_ml
 except Exception as error:
-    print(error)
+    import traceback
+    print(f"Failed to import latk_ml: {error}")
+    traceback.print_exc()
 
 whichPlatform = platform.system().lower()
 
@@ -709,13 +711,14 @@ class Latk_Button_InstallOnnxGpu(bpy.types.Operator):
     
     def execute(self, context):
         python_exe = getPythonExe()
-        runCmd([python_exe, "-m", "pip", "uninstall", "onnxruntime"])
         
         whichPlatform = platform.system().lower()
         if (whichPlatform == "darwin"):
             runCmd([python_exe, "-m", "pip", "uninstall", "onnxruntime-gpu"])
-            runCmd([python_exe, "-m", "pip", "install", "onnxruntime-silicon"])
+            runCmd([python_exe, "-m", "pip", "uninstall", "onnxruntime-silicon"])
+            runCmd([python_exe, "-m", "pip", "install", "onnxruntime"])
         else:
+            runCmd([python_exe, "-m", "pip", "uninstall", "onnxruntime"])
             runCmd([python_exe, "-m", "pip", "uninstall", "onnxruntime-silicon"])
             runCmd([python_exe, "-m", "pip", "install", "onnxruntime-gpu"])
         return {'FINISHED'}
@@ -730,12 +733,12 @@ class Latk_Button_InstallPytorch(bpy.types.Operator):
         whichPlatform = platform.system().lower()
         
         if (whichPlatform == "darwin"):
-            # MPS support is still in development, and so needs a pre-release version
-            runCmd([python_exe, '-m', 'pip', 'install', '--pre', '--upgrade', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/nightly/cpu'])
+            #runCmd([python_exe, '-m', 'pip', 'install', '--pre', '--upgrade', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/nightly/cpu'])
+            runCmd([python_exe, '-m', 'pip', 'install', '--upgrade', '--force-reinstall', 'torch', 'torchvision', 'torchaudio'])
         elif (whichPlatform == "windows"):
-            runCmd([python_exe, '-m', 'pip', 'install', '--upgrade', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cu121'])
+            runCmd([python_exe, '-m', 'pip', 'install', '--upgrade', '--force-reinstall', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cu126']) # cu121
         else:
-            runCmd([python_exe, '-m', 'pip', 'install', '--upgrade', 'torch', 'torchvision', 'torchaudio']) #, '--index-url', 'https://download.pytorch.org/whl/torch_stable.html'])
+            runCmd([python_exe, '-m', 'pip', 'install', '--upgrade', '--force-reinstall', 'torch', 'torchvision', 'torchaudio']) #, '--index-url', 'https://download.pytorch.org/whl/torch_stable.html'])
 
         return {'FINISHED'}
 
@@ -748,7 +751,9 @@ class Latk_Button_AllFrames_003(bpy.types.Operator):
     
     def execute(self, context):
         try:
+            latk_settings = context.scene.latk_settings
             latk_ml.doVoxelOpCore(__name__, context, allFrames=True)
+            setThickness(latk_settings.thickness2, True)
         except Exception as error:
             print(error)
         return {'FINISHED'}
@@ -762,7 +767,9 @@ class Latk_Button_SingleFrame_003(bpy.types.Operator):
     
     def execute(self, context):
         try:
+            latk_settings = context.scene.latk_settings
             latk_ml.doVoxelOpCore(__name__, context, allFrames=False)
+            setThickness(latk_settings.thickness2)
         except Exception as error:
             print(error)
         return {'FINISHED'}
@@ -789,7 +796,7 @@ class Latk_Button_AllFrames_004(bpy.types.Operator):
                 la.layers[0].frames.append(laFrame)
 
             fromLatkToGp(la, resizeTimeline=False)
-            setThickness(latk_settings.thickness2)
+            setThickness(latk_settings.thickness2, True)
         except Exception as error:
             print(error)
         return {'FINISHED'}
@@ -810,11 +817,14 @@ class Latk_Button_SingleFrame_004(bpy.types.Operator):
             la.layers.append(latk_ml.latk.LatkLayer())
             laFrame = latk_ml.doInference004(__name__, net1, net2)
             la.layers[0].frames.append(laFrame)
-            
+
             fromLatkToGp(la, resizeTimeline=False)
+            print(f"Applying thickness: {latk_settings.thickness2}")
             setThickness(latk_settings.thickness2)
         except Exception as error:
-            print(error)
+            import traceback
+            print(f"Error in singleframe004: {error}")
+            traceback.print_exc()
         return {'FINISHED'}
 
 

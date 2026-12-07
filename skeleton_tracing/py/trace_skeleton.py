@@ -303,6 +303,10 @@ def traceSkeleton(im, x, y, w, h, csize, maxIter, rects):
   
   return frags
 
+def from_numpy(arr, csize=10, maxIter=999):
+  im = (arr > 0).astype(np.uint8)
+  return traceSkeleton(im, 0, 0, im.shape[1], im.shape[0], csize, maxIter, None)
+
 
 if __name__ == "__main__":
   import cv2

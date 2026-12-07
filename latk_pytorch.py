@@ -33,8 +33,11 @@ def getPyTorchDevice(mps=True):
 def createPyTorchNetwork(name, modelPath, net_G, device): #, input_nc=3, output_nc=1, n_blocks=3):
     #device = getPyTorchDevice()
     modelPath = latk_ml.getModelPath(name, modelPath)
+    state_dict = torch.load(modelPath, map_location=device)
+    if device.type == "cuda" and any(torch.is_tensor(v) and v.dtype == torch.float16 for v in state_dict.values()):
+        net_G = net_G.half()
     net_G.to(device)
-    net_G.load_state_dict(torch.load(modelPath, map_location=device))
+    net_G.load_state_dict(state_dict)
     net_G.eval()
     return net_G
 
@@ -104,37 +107,36 @@ class Vox2Vox_PyTorch():
 
         self.device = getPyTorchDevice(mps=useMps) # MPS needs to support operator aten::slow_conv3d_forward          
         generator = GeneratorUNet()
-        if self.device.type == "cuda":
-            generator = generator.cuda()
 
         self.net_G = createPyTorchNetwork(name, modelPath, generator, self.device)
+        self.dtype = next(self.net_G.parameters()).dtype
 
         self.transforms_ = transforms.Compose([
             transforms.ToTensor()
         ])
 
-    def detect(self):
-        Tensor = None
-        if self.device.type == "cuda":
-            Tensor = torch.cuda.FloatTensor
-        else:
-            Tensor = torch.FloatTensor
+    def detect(self, voxel=None):
+        with torch.no_grad():
+            if voxel is not None:
+                voxel_np = np.transpose(voxel, (2, 0, 1)).astype(np.float32, order='C')
+                real_A = torch.from_numpy(voxel_np).unsqueeze(0).unsqueeze(0).to(device=self.device, dtype=self.dtype)
+            else:
+                val_dataloader = DataLoader(
+                    CTDataset(bpy.app.tempdir, transforms_=self.transforms_, isTest=True),
+                    batch_size=1,
+                    shuffle=False,
+                    num_workers=0,
+                )
 
-        val_dataloader = DataLoader(
-            CTDataset(bpy.app.tempdir, transforms_=self.transforms_, isTest=True),
-            batch_size=1,
-            shuffle=False,
-            num_workers=0,
-        )
+                dataiter = iter(val_dataloader)
+                imgs = next(dataiter) #dataiter.next()
 
-        dataiter = iter(val_dataloader)
-        imgs = next(dataiter) #dataiter.next()
+                # https://github.com/pytorch/pytorch/issues/117949#issuecomment-2764705266
+                """Saves a generated sample from the validation set"""
+                real_A = imgs["A"].unsqueeze(1).to(device=self.device, dtype=self.dtype)
 
-        # https://github.com/pytorch/pytorch/issues/117949#issuecomment-2764705266
-        """Saves a generated sample from the validation set"""
-        real_A = Variable(imgs["A"].unsqueeze_(1).type(Tensor))
-        #real_B = Variable(imgs["B"].unsqueeze_(1).type(Tensor))
-        #fake_B = self.net_G(real_A)
-        fake_B = self.net_G(real_A.to(self.device))
+            #real_B = Variable(imgs["B"].unsqueeze_(1).type(Tensor))
+            #fake_B = self.net_G(real_A)
+            fake_B = self.net_G(real_A)
 
-        return fake_B.cpu().detach().numpy()
+            return fake_B.cpu().detach().numpy()

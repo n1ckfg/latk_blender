@@ -171,46 +171,24 @@ def normalizePoints(minVal=0.0, maxVal=1.0):
                     point.position = (x,y,z)
 
 def normalize(verts, minVal=0.0, maxVal=1.0):
-    newVerts = []
-    allX = []
-    allY = []
-    allZ = []
+    verts_np = np.array(verts, dtype=np.float64)
+    col_min = verts_np.min(axis=0)
+    col_max = verts_np.max(axis=0)
 
-    for vert in verts:   
-        allX.append(vert[0])
-        allY.append(vert[1])
-        allZ.append(vert[2])
-    
-    allX.sort()
-    allY.sort()
-    allZ.sort()
-    
-    leastValArray = [ allX[0], allY[0], allZ[0] ]
-    mostValArray = [ allX[len(allX)-1], allY[len(allY)-1], allZ[len(allZ)-1] ]
-    leastValArray.sort()
-    mostValArray.sort()
-    leastVal = leastValArray[0]
-    mostVal = mostValArray[2]
+    leastVal = min(col_min)
+    mostVal = max(col_max)
     valRange = mostVal - leastVal
-    
-    xRange = (allX[len(allX)-1] - allX[0]) / valRange
-    yRange = (allY[len(allY)-1] - allY[0]) / valRange
-    zRange = (allZ[len(allZ)-1] - allZ[0]) / valRange
-    
-    minValX = minVal * xRange
-    minValY = minVal * yRange
-    minValZ = minVal * zRange
-    maxValX = maxVal * xRange
-    maxValY = maxVal * yRange
-    maxValZ = maxVal * zRange
-    
-    for vert in verts:
-        x = remap(vert[0], allX[0], allX[len(allX)-1], minValX, maxValX)
-        y = remap(vert[1], allY[0], allY[len(allY)-1], minValY, maxValY)
-        z = remap(vert[2], allZ[0], allZ[len(allZ)-1], minValZ, maxValZ)
-        newVerts.append((x,y,z))
 
-    return newVerts
+    axisRange = (col_max - col_min) / valRange
+    minVals = minVal * axisRange
+    maxVals = maxVal * axisRange
+
+    col_span = col_max - col_min
+    col_span[col_span == 0] = 1.0
+    t = (verts_np - col_min) / col_span
+    newVerts = minVals + t * (maxVals - minVals)
+
+    return newVerts.tolist()
     
 def scalePoints(val=0.01):
     strokes = getAllStrokes()
@@ -740,13 +718,13 @@ def makeRoot():
 def makeLayerParent():
     layer = getActiveLayer()
     empty = bpy.data.objects.new(layer.name, None)
-    bpy.context.scene.objects.link(empty)
-    bpy.context.scene.update()
+    bpy.context.collection.objects.link(empty)
+    bpy.context.view_layer.update()
     try:
-        empty.location = getSelectedPoint().co
+        empty.location = getSelectedPoint().position
     except:
         empty.location = (0,0,0)
-    bpy.context.scene.update()
+    bpy.context.view_layer.update()
     origLoc = empty.matrix_world.translation
     layer.parent = empty
     empty.location = origLoc
@@ -930,8 +908,8 @@ def addLocator(target=None):
     if not target:
         target = ss()
     empty = bpy.data.objects.new("Empty", None)
-    bpy.context.scene.objects.link(empty)
-    bpy.context.scene.update()
+    bpy.context.collection.objects.link(empty)
+    bpy.context.view_layer.update()
     if (target != None):
         empty.location = target.location
     return empty
@@ -1099,17 +1077,17 @@ def normHexToRgb(color):
     return hexToRgb(color, normalized=True)
 
 def moveShot(start, end, x, y, z):
-    gp = bpy.context.scene.grease_pencil
+    gp = getActiveGp()
     target = (start, end)
     for g in range(target[0], target[1]+1):
         for f in range(0, len(gp.data.layers)):
             layer = gp.data.layers[f]
             currentFrame = g
-            for i in range(0, len(layer.frames[currentFrame].strokes)):
-                for j in range(0, len(layer.frames[currentFrame].strokes[i].points)):
-                    layer.frames[currentFrame].strokes[i].points[j].co.x += x
-                    layer.frames[currentFrame].strokes[i].points[j].co.y += y
-                    layer.frames[currentFrame].strokes[i].points[j].co.z += z
+            for i in range(0, len(layer.frames[currentFrame].drawing.strokes)):
+                for j in range(0, len(layer.frames[currentFrame].drawing.strokes[i].points)):
+                    layer.frames[currentFrame].drawing.strokes[i].points[j].position.x += x
+                    layer.frames[currentFrame].drawing.strokes[i].points[j].position.y += y
+                    layer.frames[currentFrame].drawing.strokes[i].points[j].position.z += z
 
 def fixContext(ctx="VIEW_3D"):
     original_type = bpy.context.area.type
@@ -1576,7 +1554,7 @@ def deleteFromAllFrames():
         for origStroke in origStrokes:
             if (len(allStroke.points) == len(origStroke.points)):
                 for i in range(0, len(allStroke.points)):
-                    if (roundVal(allStroke.points[i].co.x, numPlaces) == roundVal(origStroke.points[i].co.x, numPlaces) and roundVal(allStroke.points[i].co.y, numPlaces) == roundVal(origStroke.points[i].co.y, numPlaces) and roundVal(allStroke.points[i].co.z, numPlaces) == roundVal(origStroke.points[i].co.z, numPlaces)):
+                    if (roundVal(allStroke.points[i].position.x, numPlaces) == roundVal(origStroke.points[i].position.x, numPlaces) and roundVal(allStroke.points[i].position.y, numPlaces) == roundVal(origStroke.points[i].position.y, numPlaces) and roundVal(allStroke.points[i].position.z, numPlaces) == roundVal(origStroke.points[i].position.z, numPlaces)):
                         doDelete = True
                     else:
                         doDelete = False
@@ -1784,37 +1762,42 @@ def addVec3(p1, p2):
 def multVec3(p1, p2):
     return(p1[0]*p2[0], p1[1]*p2[1], p1[2]*p2[2])
 
-def setThickness(thickness):
+def getLongestLayer(gp=None):
+    if not gp:
+        gp = getActiveGp()
+    returns = gp.data.layers[0]
+    for layer in gp.data.layers:
+        if (len(layer.frames) > len(returns.frames)):
+            returns = layer
+    return returns
+
+def setThickness(thickness, multiFrame=False):
     gp = getActiveGp()
-    bpy.ops.object.gpencil_modifier_add(type="GP_THICK")
-    gp.grease_pencil_modifiers["Thickness"].thickness_factor = thickness 
-    bpy.ops.object.gpencil_modifier_apply(apply_as="DATA", modifier="Thickness")
+    if (multiFrame == False):
+        gp.modifiers.new(name="Thickness", type='GREASE_PENCIL_THICKNESS')
+        gp.modifiers["Thickness"].thickness_factor = thickness
+        bpy.ops.object.modifier_apply(modifier="Thickness")
+    else:
+        layer = getLongestLayer(gp)
+        for i, frame in enumerate(layer.frames):
+            bpy.context.scene.frame_set(frame.frame_number)
+            gp.modifiers.new(name="Thickness", type='GREASE_PENCIL_THICKNESS')
+            gp.modifiers["Thickness"].thickness_factor = thickness
+            bpy.ops.object.modifier_apply(modifier="Thickness")
 
 def separatePointsByDistance(points, colors, threshold):
     if (len(points) != len(colors)):
         return None
 
+    pts = np.array(points, dtype=np.float64)
+    diffs = np.linalg.norm(pts[1:] - pts[:-1], axis=1)
+    split_indices = np.where(diffs > threshold)[0] + 1
+
     separatedPoints = []
     separatedColors = []
-    currentPoints = []
-    currentColors = []
-
-    for i in range(0, len(points) - 1):
-        currentPoints.append(points[i])
-        currentColors.append(colors[i])
-
-        distance = getDistance(points[i], points[i + 1])
-
-        if (distance > threshold):
-            separatedPoints.append(currentPoints)
-            separatedColors.append(currentColors)
-            currentPoints = []
-            currentColors = []
-
-    currentPoints.append(points[len(points) - 1])
-    currentColors.append(colors[len(colors) - 1])
-    separatedPoints.append(currentPoints)
-    separatedColors.append(currentColors)
+    for pt_chunk, col_chunk in zip(np.split(pts, split_indices), np.split(np.array(colors), split_indices)):
+        separatedPoints.append(pt_chunk.tolist())
+        separatedColors.append(col_chunk.tolist())
 
     return separatedPoints, separatedColors
 

@@ -102,6 +102,13 @@ def fromLatkToGp(la=None, resizeTimeline=True, useScaleAndOffset=False, limitPal
     #gp = getActiveGp()
     gp = createGp(_newMaterial=False, _newLayer=False)
 
+    # grease_pencil_add() always makes a blank "Layer", which would sit empty
+    # beside the Latk layers. Keep it only when there are none to replace it,
+    # since callers like doVoxelOpCore() pass an empty Latk and draw into it.
+    if (len(la.layers) > 0):
+        for blankLayer in list(gp.data.layers):
+            gp.data.layers.remove(blankLayer)
+
     longestFrameNum = 1
     #~
     for laLayer in la.layers:
@@ -520,7 +527,7 @@ def writeSvg(filepath=None):
             goToFrame(frame.frame_number)
             svg.append("\t\t" + "<g id=\"" + layerInfo + "_frame" + str(i) + "\">\r")
             for stroke in frame.drawing.strokes:
-                width = stroke.line_width
+                width = getattr(stroke, "line_width", None)
                 if (width == None or width < minLineWidth):
                     width = minLineWidth
                 #color = palette.colors[stroke.colorname]

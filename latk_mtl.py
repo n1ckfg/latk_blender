@@ -122,22 +122,60 @@ def getBmeshVCols(mesh=None):
         returns.append(getBmeshVCol(mesh, i))
     return returns
 
+def setMtlBaseColor(mtl, color):
+    """Give a material the stroke color for real. diffuse_color only drives the
+    solid viewport - bpy.data.materials.new() already comes with a Principled
+    BSDF sitting at its default gray, so without this the material renders gray
+    in EEVEE and Cycles no matter what diffuse_color says."""
+    if (len(color) > 3):
+        color = (color[0], color[1], color[2], color[3])
+    else:
+        color = (color[0], color[1], color[2], 1.0)
+    #~
+    mtl.diffuse_color = color
+    #~
+    if (mtl.use_nodes == False):
+        mtl.use_nodes = True
+    #~
+    node = mtl.node_tree.nodes.get("Principled BSDF")
+    if (node == None):
+        for oldNode in mtl.node_tree.nodes:
+            if (oldNode.type == "BSDF_PRINCIPLED"):
+                node = oldNode
+                break
+    #~
+    if (node != None and "Base Color" in node.inputs):
+        node.inputs["Base Color"].default_value = color
+    #~
+    return mtl
+
+def linearrgb_to_srgb(c):
+    if (c > 0.0031308):
+        return 1.055 * pow(c, 1.0 / 2.4) - 0.055
+    else:
+        return 12.92 * c
+
 def colorVertices(obj, color=(1,0,0), makeMaterial=False, colorName="rgba"):
     # start in object mode
     mesh = obj.data
     #~
     if not mesh.vertex_colors:
-        mesh.vertex_colors.new(name=colorName) 
+        mesh.vertex_colors.new(name=colorName)
     #~
-    color_layer = mesh.vertex_colors.active  
+    color_layer = mesh.vertex_colors.active
+    #~
+    # The legacy vertex_colors accessor writes bytes straight through, so it
+    # expects sRGB. Grease Pencil material colors are linear, so without this
+    # conversion the color gets darkened a second time on read-back.
+    color = (linearrgb_to_srgb(color[0]), linearrgb_to_srgb(color[1]), linearrgb_to_srgb(color[2]), 1)
     #~
     i = 0
     for poly in mesh.polygons:
         for idx in poly.loop_indices:
             try:
-                color_layer.data[i].color = (color[0], color[1], color[2], 1) # future-proofing 2.79a
+                color_layer.data[i].color = color # future-proofing 2.79a
             except:
-                color_layer.data[i].color = color # 2.79 and earlier
+                color_layer.data[i].color = color[:3] # 2.79 and earlier
             i += 1
     #~
     if (makeMaterial==True):

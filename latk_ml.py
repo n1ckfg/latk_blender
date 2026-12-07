@@ -49,38 +49,52 @@ platform_system = platform.system().lower()
 platform_processor = platform.processor().lower()
 platform_machine = platform.machine().lower()
 
-if (sys.version_info.major == 3):
-    if (sys.version_info.minor == 10):
-        if (platform_system == "windows"):
-            if (platform_processor.startswith("intel64")):
+try:
+    if (sys.version_info.major == 3):
+        if (sys.version_info.minor == 10):
+            if (platform_system == "windows" and platform_processor.startswith("intel64")):
                 from . skeleton_tracing.swig.bin.python310.win.x64.trace_skeleton import *
-        elif (platform_system == "linux"):
-            if (platform_processor == "x86_64"):
+            elif (platform_system == "linux" and platform_processor == "x86_64"):
                 from . skeleton_tracing.swig.bin.python310.linux.x64.trace_skeleton import *
-            elif (platform_processor == "aarch64"):
-                from . skeleton_tracing.swig.bin.python310.linux.arm.trace_skeleton import *               
-        elif (platform_system == "darwin"):
-            if (platform_processor == "arm"):
+            elif (platform_system == "linux" and platform_processor == "aarch64"):
+                from . skeleton_tracing.swig.bin.python310.linux.arm.trace_skeleton import *
+            elif (platform_system == "darwin" and platform_processor == "arm"):
                 from . skeleton_tracing.swig.bin.python310.mac.arm.trace_skeleton import *
-            elif (platform_processor == "i386"):
+            elif (platform_system == "darwin" and platform_processor == "i386"):
                 from . skeleton_tracing.swig.bin.python310.mac.x64.trace_skeleton import *
-    elif (sys.version_info.minor == 11):
-        if (platform_system == "windows"):
-            if (platform_processor.startswith("intel64")):
+            else:
+                from . skeleton_tracing.py.trace_skeleton import *
+        elif (sys.version_info.minor == 11):
+            if (platform_system == "windows" and platform_processor.startswith("intel64")):
                 from . skeleton_tracing.swig.bin.python311.win.x64.trace_skeleton import *
-        elif (platform_system == "linux"):
-            if (platform_processor == "x86_64"):
+            elif (platform_system == "linux" and platform_processor == "x86_64"):
                 from . skeleton_tracing.swig.bin.python311.linux.x64.trace_skeleton import *
-            elif (platform_processor == "aarch64"):
-                from . skeleton_tracing.swig.bin.python311.linux.arm.trace_skeleton import *               
-        elif (platform_system == "darwin"):
-            if (platform_processor == "arm"):
+            elif (platform_system == "linux" and platform_processor == "aarch64"):
+                from . skeleton_tracing.swig.bin.python311.linux.arm.trace_skeleton import *
+            elif (platform_system == "darwin" and platform_processor == "arm"):
                 from . skeleton_tracing.swig.bin.python311.mac.arm.trace_skeleton import *
-            elif (platform_processor == "i386"):
+            elif (platform_system == "darwin" and platform_processor == "i386"):
                 from . skeleton_tracing.swig.bin.python311.mac.x64.trace_skeleton import *
+            else:
+                from . skeleton_tracing.py.trace_skeleton import *
+        elif (sys.version_info.minor == 13):
+            if (platform_system == "windows" and platform_processor.startswith("intel64")):
+                from . skeleton_tracing.swig.bin.python313.win.x64.trace_skeleton import *
+            elif (platform_system == "linux" and platform_processor == "x86_64"):
+                from . skeleton_tracing.swig.bin.python313.linux.x64.trace_skeleton import *
+            elif (platform_system == "linux" and platform_processor == "aarch64"):
+                from . skeleton_tracing.swig.bin.python313.linux.arm.trace_skeleton import *
+            elif (platform_system == "darwin" and platform_processor == "arm"):
+                from . skeleton_tracing.swig.bin.python313.mac.arm.trace_skeleton import *
+            elif (platform_system == "darwin" and platform_processor == "i386"):
+                from . skeleton_tracing.swig.bin.python313.mac.x64.trace_skeleton import *
+            else:
+                from . skeleton_tracing.py.trace_skeleton import *
+        else:
+            from . skeleton_tracing.py.trace_skeleton import *
     else:
         from . skeleton_tracing.py.trace_skeleton import *
-else:
+except Exception:
     from . skeleton_tracing.py.trace_skeleton import *
 
 '''
@@ -128,6 +142,16 @@ def group_points_into_strokes(points, radius, minPointsCount):
         print("Found " + str(len(strokeGroups)) + " strokeGroups, " + str(len(unassigned_points)) + " points remaining.")
     return strokeGroups
 
+def getGpPointMatrix(gp, matrix_world=None):
+    # Grease Pencil point positions are in the GP object's local space, but source verts
+    # arrive in the source object's local space. A new GP object is created at the 3D
+    # cursor, so gp.matrix_world is not always identity: undo it or the strokes end up
+    # offset from the source object by the cursor location.
+    mat = gp.matrix_world.inverted_safe()
+    if matrix_world:
+        mat = mat @ matrix_world
+    return mat
+
 def checkForMesh(verts, faces):
     mesh = None
     
@@ -141,8 +165,6 @@ def checkForMesh(verts, faces):
 
 def neuralGasGen(verts, colors=None, matrix_world=None, max_neurons=100000, max_iter=100, max_age=10, eb=0.1, en=0.006, alpha=0.5, beta=0.995, l=20):
     latk_settings = bpy.context.scene.latk_settings
-    origCursorLocation = bpy.context.scene.cursor.location
-    bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
 
     gp = getActiveGp()
     layer = getActiveLayer()
@@ -152,13 +174,15 @@ def neuralGasGen(verts, colors=None, matrix_world=None, max_neurons=100000, max_
     if not frame or frame.frame_number != currentFrame():
         frame = layer.frames.new(currentFrame())
 
+    mat = getGpPointMatrix(gp, matrix_world)
+
     # 1. Generate GNG
     gas = GrowingNeuralGas(verts, max_neurons=max_neurons, max_iter=max_iter, max_age=max_age, eb=eb, en=en, alpha=alpha, beta=beta, l=l)
-    gas.learn()
+    gng = gas.learn()
 
     # 2. get edge indices
     edgeIndices = []
-    for edge in gas.gng.es:
+    for edge in gng.es:
         edgeIndices.append((edge.source, edge.target))
 
     # 3. merge edges with matching indices
@@ -166,18 +190,25 @@ def neuralGasGen(verts, colors=None, matrix_world=None, max_neurons=100000, max_
 
     for i in range(0, reps):
         newEdgeIndices = []
+        consumed = set()
 
-        while edgeIndices:
-            edge = edgeIndices.pop(0)
-            for j, matchEdge in enumerate(edgeIndices):
+        for k in range(len(edgeIndices)):
+            if k in consumed:
+                continue
+            edge = edgeIndices[k]
+
+            for j in range(k + 1, len(edgeIndices)):
+                if j in consumed:
+                    continue
+                matchEdge = edgeIndices[j]
                 if (edge[1] == matchEdge[0]):
-                    newEdge = edgeIndices.pop(j)
-                    edge = edge + newEdge
+                    consumed.add(j)
+                    edge = edge + matchEdge
                     break
                 elif (edge[0] == matchEdge[1]):
-                    newEdge = edgeIndices.pop(j)
-                    edge = newEdge + edge
-                    break        
+                    consumed.add(j)
+                    edge = matchEdge + edge
+                    break
 
             edge = list(dict.fromkeys(edge)) # this removes repeated indices
             #edge.sort()
@@ -193,7 +224,7 @@ def neuralGasGen(verts, colors=None, matrix_world=None, max_neurons=100000, max_
         points = []
         
         for index in edge:
-            points.append(gas.gng.vs[index]["weight"])
+            points.append(gng.vs[index]["weight"])
         
             #points = sorted(points, key=lambda point: distance(point, points[0]))
             edgeList.append(points)
@@ -202,9 +233,7 @@ def neuralGasGen(verts, colors=None, matrix_world=None, max_neurons=100000, max_
 
     for edge in edgeList:
         for point in edge:
-            if matrix_world:
-                point = matrix_world @ Vector(point)
-            allPoints.append(point)
+            allPoints.append(point) # untransformed, to match the space verts are in
 
     strokeColors = transferVertexColors(verts, colors, allPoints)
     strokeColorCounter = 0
@@ -217,14 +246,11 @@ def neuralGasGen(verts, colors=None, matrix_world=None, max_neurons=100000, max_
         for i, point in enumerate(edge):
             #point = matrixWorldInverted @ Vector((point[0], point[2], point[1]))
             #point = (point[0], point[1], point[2])
-            if matrix_world:
-                point = matrix_world @ Vector(point)
+            point = mat @ Vector(point)
             pressure = 1.0
             strength = 1.0
             createPoint(stroke, i, point, pressure, strength, strokeColors[strokeColorCounter])
             strokeColorCounter += 1
-
-    bpy.context.scene.cursor.location = origCursorLocation
 
     bpy.data.grease_pencils[gp.name].stroke_depth_order = "3D"
     
@@ -232,8 +258,6 @@ def neuralGasGen(verts, colors=None, matrix_world=None, max_neurons=100000, max_
 
 def neuralGasGen2(verts, colors=None, matrix_world=None, max_neurons=100000, max_iter=100, max_age=10, eb=0.1, en=0.006, alpha=0.5, beta=0.995, l=20, radius=2, minPointsCount=5):
     latk_settings = bpy.context.scene.latk_settings
-    origCursorLocation = bpy.context.scene.cursor.location
-    bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
 
     gp = getActiveGp()
     layer = getActiveLayer()
@@ -243,11 +267,13 @@ def neuralGasGen2(verts, colors=None, matrix_world=None, max_neurons=100000, max
     if not frame or frame.frame_number != currentFrame():
         frame = layer.frames.new(currentFrame())
 
+    mat = getGpPointMatrix(gp, matrix_world)
+
     gas = GrowingNeuralGas(verts, max_neurons=max_neurons, max_iter=max_iter, max_age=max_age, eb=eb, en=en, alpha=alpha, beta=beta, l=l)
-    gas.learn()
-           
+    gng = gas.learn()
+
     verts = []
-    for vert in gas.gng.vs:
+    for vert in gng.vs:
         verts.append(vert["weight"])
 
     strokeGroups = group_points_into_strokes(verts, radius, minPointsCount)
@@ -268,16 +294,11 @@ def neuralGasGen2(verts, colors=None, matrix_world=None, max_neurons=100000, max
         stroke.material_index = gp.active_material_index
 
         for i, strokeIndex in enumerate(strokeGroup):
-            if not matrix_world:
-                point = verts[strokeIndex]
-            else:
-                point = matrix_world @ Vector(verts[strokeIndex])
+            point = mat @ Vector(verts[strokeIndex])
 
             pressure = 1.0
             strength = 1.0
             createPoint(stroke, i, point, pressure, strength, strokeColors[i])
-
-    bpy.context.scene.cursor.location = origCursorLocation
 
     bpy.data.grease_pencils[gp.name].stroke_depth_order = "3D"
 
@@ -288,8 +309,6 @@ def similar2(a, b):
 
 def neuralGasGen3(verts, colors=None, matrix_world=None, max_neurons=100000, max_iter=100, max_age=10, eb=0.1, en=0.006, alpha=0.5, beta=0.995, l=20, radius=2, minPointsCount=5):
     latk_settings = bpy.context.scene.latk_settings
-    origCursorLocation = bpy.context.scene.cursor.location
-    bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
 
     gp = getActiveGp()
     layer = getActiveLayer()
@@ -299,16 +318,18 @@ def neuralGasGen3(verts, colors=None, matrix_world=None, max_neurons=100000, max
     if not frame or frame.frame_number != currentFrame():
         frame = layer.frames.new(currentFrame())
 
+    mat = getGpPointMatrix(gp, matrix_world)
+
     gas = GrowingNeuralGas(verts, max_neurons=max_neurons, max_iter=max_iter, max_age=max_age, eb=eb, en=en, alpha=alpha, beta=beta, l=l)
-    gas.learn()
+    gng = gas.learn()
 
     verts = []
-    for vert in gas.gng.vs:
+    for vert in gng.vs:
         verts.append(vert["weight"])
 
     edges = []
-    for edge in gas.gng.es:
-        edges.append((edge.source, edge.target))    
+    for edge in gng.es:
+        edges.append((edge.source, edge.target))
 
     lengths = []
     for edge in edges:
@@ -349,10 +370,7 @@ def neuralGasGen3(verts, colors=None, matrix_world=None, max_neurons=100000, max
                 #col = (col[0] * col[0], col[1] * col[1], col[2] * col[2], col[3])
                 col = (1,1,1,1)
 
-                newVert = (-vert[0], vert[2], vert[1])
-
-                if matrix_world:
-                    newVert = matrix_world @ Vector(newVert)
+                newVert = mat @ Vector((-vert[0], vert[2], vert[1]))
 
                 pressure = 1.0
                 strength = 1.0
@@ -391,8 +409,6 @@ def neuralGasGen3(verts, colors=None, matrix_world=None, max_neurons=100000, max
 
                 strokeCounter += 1
                 print("Added stroke " + str(strokeCounter) + " / " + str(numStrokes) + ".")
-                    
-    bpy.context.scene.cursor.location = origCursorLocation
 
     bpy.data.grease_pencils[gp.name].stroke_depth_order = "3D"
 
@@ -400,8 +416,6 @@ def neuralGasGen3(verts, colors=None, matrix_world=None, max_neurons=100000, max
 
 def strokeGen(verts, colors, matrix_world=None, radius=2, minPointsCount=5): #, origin=None): #limitPalette=32):
     latk_settings = bpy.context.scene.latk_settings
-    origCursorLocation = bpy.context.scene.cursor.location
-    bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
 
     gp = getActiveGp()
     layer = getActiveLayer()
@@ -410,6 +424,8 @@ def strokeGen(verts, colors, matrix_world=None, radius=2, minPointsCount=5): #, 
     frame = getActiveFrame()
     if not frame or frame.frame_number != currentFrame():
         frame = layer.frames.new(currentFrame())
+
+    mat = getGpPointMatrix(gp, matrix_world)
 
     strokeGroups = group_points_into_strokes(verts, radius, minPointsCount)
 
@@ -435,16 +451,11 @@ def strokeGen(verts, colors, matrix_world=None, radius=2, minPointsCount=5): #, 
         stroke.material_index = gp.active_material_index
 
         for i, strokeIndex in enumerate(strokeGroup):
-            if not matrix_world:
-                point = verts[strokeIndex]
-            else:
-                point = matrix_world @ Vector(verts[strokeIndex])
+            point = mat @ Vector(verts[strokeIndex])
 
             pressure = 1.0
             strength = 1.0
             createPoint(stroke, i, point, pressure, strength, strokeColors[i])
-
-    bpy.context.scene.cursor.location = origCursorLocation
 
     bpy.data.grease_pencils[gp.name].stroke_depth_order = "3D"
 
@@ -452,10 +463,8 @@ def strokeGen(verts, colors, matrix_world=None, radius=2, minPointsCount=5): #, 
 
 def contourGen(verts, faces, matrix_world):
     latk_settings = bpy.context.scene.latk_settings
-    origCursorLocation = bpy.context.scene.cursor.location
-    bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
 
-    la = latk.Latk(init=True)
+    la = latk.Latk(init=False)
 
     gp = getActiveGp()
     layer = getActiveLayer()
@@ -464,6 +473,8 @@ def contourGen(verts, faces, matrix_world):
     frame = getActiveFrame()
     if not frame or frame.frame_number != currentFrame():
         frame = layer.frames.new(currentFrame())
+
+    mat = getGpPointMatrix(gp, matrix_world)
 
     mesh = checkForMesh(verts, faces)
 
@@ -494,17 +505,11 @@ def contourGen(verts, faces, matrix_world):
                 stroke.material_index = gp.active_material_index
 
                 for i, index in enumerate(entity.points):
-                    vert = None
-                    if not matrix_world:
-                        vert = slice_mesh.vertices[index]
-                    else:
-                        vert = matrix_world @ Vector(slice_mesh.vertices[index])
+                    vert = mat @ Vector(slice_mesh.vertices[index])
                     createPoint(stroke, i, vert, 1.0, 1.0)
 
     #fromLatkToGp(la, resizeTimeline=False)
     #setThickness(latk_settings.thickness)
-
-    bpy.context.scene.cursor.location = origCursorLocation
 
     bpy.data.grease_pencils[gp.name].stroke_depth_order = "3D"
 
@@ -512,10 +517,8 @@ def contourGen(verts, faces, matrix_world):
 
 def skelGen(verts, faces, matrix_world):
     latk_settings = bpy.context.scene.latk_settings
-    origCursorLocation = bpy.context.scene.cursor.location
-    bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
 
-    la = latk.Latk(init=True)
+    la = latk.Latk(init=False)
 
     gp = getActiveGp()
     layer = getActiveLayer()
@@ -524,6 +527,8 @@ def skelGen(verts, faces, matrix_world):
     frame = getActiveFrame()
     if not frame or frame.frame_number != currentFrame():
         frame = layer.frames.new(currentFrame())
+
+    mat = getGpPointMatrix(gp, matrix_world)
 
     mesh = checkForMesh(verts, faces)
 
@@ -536,17 +541,11 @@ def skelGen(verts, faces, matrix_world):
         stroke.material_index = gp.active_material_index
 
         for i, index in enumerate(entity.points):
-            vert = None
-            if not matrix_world:
-                vert = skel.vertices[index]
-            else:
-                vert = matrix_world @ Vector(skel.vertices[index])
+            vert = mat @ Vector(skel.vertices[index])
             createPoint(stroke, i, vert, 1.0, 1.0)
 
     #fromLatkToGp(la, resizeTimeline=False)
     #setThickness(latk_settings.thickness)
-
-    bpy.context.scene.cursor.location = origCursorLocation
 
     bpy.data.grease_pencils[gp.name].stroke_depth_order = "3D"
 
@@ -609,11 +608,7 @@ def differenceEigenvalues(verts): #, k_n=50, thresh=0.03):
     #edge_points = PyntCloud(pd.DataFrame(data=edge_np,columns=clmns))
 
     #PyntCloud.to_file(edge_points, outputPath) # Save just the edge points
-    newVerts = []
-    #for i in range(0, len(edge_points.points)):
-    #    newVerts.append((edge_points.points["x"][i], edge_points.points["y"][i], edge_points.points["z"][i]))
-    for edge in edge_np:
-        newVerts.append((edge[0], edge[1], edge[2]))
+    newVerts = edge_np[:, :3].tolist()
 
     return newVerts
 
@@ -713,19 +708,23 @@ def getAveragePositionObj(obj=None, applyTransforms=False):
     return getAveragePosition(obj.data.vertices, obj.matrix_world)
 
 def getAveragePosition(verts, matrix_world=None):
-    returns = Vector((0,0,0))
-    for vert in verts:
-        if not matrix_world:
-            returns += Vector(vert)
-        else:
-            returns += matrix_world @ Vector(vert)
-    returns /= float(len(verts))
-    return returns
+    verts_np = np.array(verts, dtype=np.float64)
+    if matrix_world:
+        mat = np.array(matrix_world)[:3, :3]
+        trans = np.array(matrix_world.translation)
+        verts_np = verts_np @ mat.T + trans
+    avg = np.mean(verts_np, axis=0)
+    return Vector(avg)
 
 def transferVertexColors(sourceVerts, sourceColors, destVerts):
     sourceVerts = np.array(sourceVerts)
     sourceColors = np.array(sourceColors)
     destVerts = np.array(destVerts)
+
+    # cKDTree raises on an empty cloud rather than returning nothing, and either
+    # side can come back empty when a stage upstream finds no points at all.
+    if (len(sourceVerts) == 0 or len(destVerts) == 0):
+        return np.empty((0, sourceColors.shape[1] if (sourceColors.ndim == 2) else 4))
 
     tree = cKDTree(sourceVerts)
 
@@ -735,6 +734,19 @@ def transferVertexColors(sourceVerts, sourceColors, destVerts):
 
     return destColors
 
+def getBinvoxTransform(verts, dims=256):
+    # The single definition of how source verts map into the voxel grid, used forwards by
+    # vertsToBinvox() and backwards by doInference003(). The bounding box corner goes to
+    # the grid origin and the longest axis fills the grid, so aspect ratio is preserved
+    # and resolution isn't wasted on empty space, wherever the geometry sits in space.
+    # Voxel index to vert is origin + voxel * scale; vert to voxel index is the inverse.
+    verts_np = np.array(verts, dtype=np.float64)
+    origin = verts_np.min(axis=0)
+    span = float((verts_np.max(axis=0) - origin).max())
+    if (span == 0.0):
+        span = 1.0
+    return origin, span / float(dims - 1)
+
 def vertsToBinvox(verts, dims=256, doFilter=False, axis='xyz'):
     shape = (dims, dims, dims)
     data = np.zeros(shape, dtype=bool)
@@ -743,13 +755,11 @@ def vertsToBinvox(verts, dims=256, doFilter=False, axis='xyz'):
     axis_order = axis
     bv = binvox_rw.Voxels(data, shape, translate, scale, axis_order)
 
-    verts = normalize(verts, minVal=0.0, maxVal=float(dims-1))
-    
-    for vert in verts:
-        x = int(vert[0])
-        y = int(vert[1])
-        z = int(vert[2])
-        data[x][y][z] = True
+    origin, gridScale = getBinvoxTransform(verts, dims=dims)
+    verts = (np.array(verts, dtype=np.float64) - origin) / gridScale
+
+    verts_int = np.clip(np.array(verts, dtype=int), 0, dims-1)
+    data[verts_int[:, 0], verts_int[:, 1], verts_int[:, 2]] = True
 
     if (doFilter == True):
         for i in range(0, 1): # 1
@@ -808,11 +818,14 @@ def readTempH5(url="output.im"):
 
 def writeTempBinvox(data, dims=256, url="output.binvox"):
     url = os.path.join(bpy.app.tempdir, url)
-    data = np.rint(data).astype(np.uint8)
     shape = (dims, dims, dims) #data.shape
+    # inference returns (batch, channel, x, y, z), so drop the leading axes
+    data = np.rint(data).astype(np.uint8).reshape(shape)
     translate = [0, 0, 0]
     scale = 1.0
-    axis_order = 'xzy'
+    # our arrays are indexed [x][y][z], as built by vertsToBinvox(). Declaring that lets
+    # write() reorder to the xzy layout the binvox format stores on disk.
+    axis_order = 'xyz'
     voxel = binvox_rw.Voxels(data, shape, translate, scale, axis_order)
 
     with open(url, 'bw') as f:
@@ -823,13 +836,8 @@ def readTempBinvox(dims=256, axis='xyz', url="output.binvox"):
     voxel = None
     print("Reading from: " + url)
     with open(url, 'rb') as f:
-        voxel = binvox_rw.read_as_3d_array(f, True) # fix coords
-    verts = []
-    for x in range(0, dims):
-        for y in range(0, dims):
-            for z in range(0, dims):
-                if (voxel.data[x][y][z] == True):
-                    verts.append([z, y, x])
+        voxel = binvox_rw.read_as_3d_array(f, True) # fix coords, back to [x][y][z]
+    verts = np.argwhere(voxel.data).tolist() # indices where True, as [x, y, z]
     return verts
 
 def npToCv(img):
@@ -849,28 +857,52 @@ def cvToBlender(img):
 def createTempOutputSettings(newFilename="render.png", newFormat="PNG"):
     newFilepath = os.path.join(bpy.app.tempdir, newFilename)
 
-    oldFilepath = bpy.context.scene.render.filepath
-    oldFormat = bpy.context.scene.render.image_settings.file_format
-    
-    bpy.context.scene.render.filepath = newFilepath
-    bpy.context.scene.render.image_settings.file_format = newFormat
+    render = bpy.context.scene.render
+    settings = render.image_settings
+
+    # Blender 5.0+ splits the output into media_type (IMAGE / MULTI_LAYER_IMAGE / VIDEO)
+    # and file_format; while media_type is VIDEO, file_format only accepts FFMPEG.
+    oldFormat = (getattr(settings, "media_type", None), settings.file_format)
+    oldFilepath = render.filepath
+
+    render.filepath = newFilepath
+    if oldFormat[0] is not None:
+        settings.media_type = "IMAGE"
+    settings.file_format = newFormat
 
     return oldFilepath, oldFormat, newFilepath, newFormat
 
 def restoreOldOutputSettings(oldFilepath, oldFormat):
-    bpy.context.scene.render.filepath = oldFilepath
-    bpy.context.scene.render.image_settings.file_format = oldFormat
+    render = bpy.context.scene.render
+    settings = render.image_settings
+    oldMediaType, oldFileFormat = oldFormat
 
-def renderFrame(depthPass=False):
+    render.filepath = oldFilepath
+    if oldMediaType is not None:
+        settings.media_type = oldMediaType
+    settings.file_format = oldFileFormat
+
+def renderFrame(depthPass=False, engine="BLENDER_EEVEE"):
+    # The temp render only feeds the ML models, which need a clean image rather than
+    # a path-traced one: EEVEE renders it about 4x faster than Cycles (1.0 s vs 4.2 s
+    # on Metal at 1080p). Pass engine=None to keep the scene's own engine.
+    render = bpy.context.scene.render
+    oldEngine = render.engine
     oldFilepath, oldFormat, newFilepath, newFormat = createTempOutputSettings()
-    if (depthPass == True):
-        setupDepthPass(newFilepath.split("." + newFormat)[0] + "_depth")
-    bpy.ops.render.render(write_still=True)
-    restoreOldOutputSettings(oldFilepath, oldFormat)
-    if (depthPass == True):
-        return os.path.join(newFilepath.split("." + newFormat)[0] + "_depth", "Image" + str(bpy.data.scenes['Scene'].frame_current).zfill(4) + "." + newFormat)
-    else:
-        return newFilepath
+    depthState = None
+    try:
+        if engine is not None:
+            render.engine = engine
+        if (depthPass == True):
+            depthState = setupDepthPass()
+        bpy.ops.render.render(write_still=True)
+    finally:
+        if depthState is not None:
+            restoreDepthPass(depthState)
+        render.engine = oldEngine
+        restoreOldOutputSettings(oldFilepath, oldFormat)
+    # With depthPass, the depth map is what the compositor writes to newFilepath.
+    return newFilepath
 
 # https://www.saifkhichi.com/blog/blender-depth-map-surface-normals
 def getDepthPassAlt():
@@ -885,43 +917,78 @@ def getDepthPassAlt():
     dmap = np.fliplr(dmap)
     return dmap
 
+DEPTH_PASS_RANGE = 12.5 # metres from the camera that fade from white to black
+DEPTH_VIEW_SETTINGS = {"view_transform": "Standard", "look": "None", "exposure": 0.0, "gamma": 1.0, "use_curve_mapping": False}
+
 # https://blender.stackexchange.com/questions/2170/how-to-access-render-result-pixels-from-python-script/23309#23309
 # https://blender.stackexchange.com/questions/56967/how-to-get-depth-data-using-python-api
-def setupDepthPass(url="/my_path/"):
-    # Set up rendering of depth map:
-    bpy.context.scene.use_nodes = True
-    tree = bpy.context.scene.node_tree
-    links = tree.links
-    #~
-    # clear default nodes
-    for n in tree.nodes:
-        tree.nodes.remove(n)
-    #~
-    # create input render layer node
-    rl = tree.nodes.new('CompositorNodeRLayers')
-    #~
-    map = tree.nodes.new(type="CompositorNodeMapValue")
-    # Size is chosen kind of arbitrarily, try out until you're satisfied with resulting depth map.
-    map.size = [0.08]
-    map.use_min = True
-    map.min = [0]
-    map.use_max = True
-    map.max = [255]
-    links.new(rl.outputs[2], map.inputs[0])
-    #~
-    invert = tree.nodes.new(type="CompositorNodeInvert")
-    links.new(map.outputs[0], invert.inputs[1])
-    #~
-    # The viewer can come in handy for inspecting the results in the GUI
-    depthViewer = tree.nodes.new(type="CompositorNodeViewer")
-    links.new(invert.outputs[0], depthViewer.inputs[0])
-    # Use alpha from input.
-    links.new(rl.outputs[1], depthViewer.inputs[1])
-    #~
-    # create a file output node and set the path
-    fileOutput = tree.nodes.new(type="CompositorNodeOutputFile")
-    fileOutput.base_path = url
-    links.new(invert.outputs[0], fileOutput.inputs[0])
+def setupDepthPass():
+    """Makes the next render write a depth map instead of the image (Blender 5.0+ compositor).
+
+    The scene's compositor is swapped for a temporary node group, Render Layers Depth ->
+    Map Range -> Group Output, rather than edited, so the scene's own nodes are left
+    alone. Depth runs from white at the camera to black at DEPTH_PASS_RANGE and beyond,
+    the same curve as the old Map Value (size 0.08) + Invert setup. The image is saved
+    with the Standard view transform, so the scene's look (AgX, Filmic, exposure) doesn't
+    bend the depth curve. Returns the state that restoreDepthPass() puts back.
+    """
+    scene = bpy.context.scene
+    viewLayer = bpy.context.view_layer
+    imageSettings = scene.render.image_settings
+
+    state = {
+        "compositing_node_group": scene.compositing_node_group,
+        "use_compositing": scene.render.use_compositing,
+        "view_layer": viewLayer,
+        "use_pass_z": viewLayer.use_pass_z,
+        "color_management": imageSettings.color_management,
+        "view_settings": {k: getattr(imageSettings.view_settings, k) for k in DEPTH_VIEW_SETTINGS},
+        "tree": None,
+    }
+
+    viewLayer.use_pass_z = True
+
+    tree = bpy.data.node_groups.new("Latk Depth Pass", "CompositorNodeTree")
+    state["tree"] = tree
+    tree.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+
+    rl = tree.nodes.new("CompositorNodeRLayers")
+    rl.scene = scene
+    rl.layer = viewLayer.name
+
+    depthMap = tree.nodes.new("ShaderNodeMapRange")
+    depthMap.clamp = True
+    depthMap.inputs["From Min"].default_value = 0.0
+    depthMap.inputs["From Max"].default_value = DEPTH_PASS_RANGE
+    depthMap.inputs["To Min"].default_value = 1.0
+    depthMap.inputs["To Max"].default_value = 0.0
+
+    output = tree.nodes.new("NodeGroupOutput")
+    output.is_active_output = True
+
+    tree.links.new(rl.outputs["Depth"], depthMap.inputs["Value"])
+    tree.links.new(depthMap.outputs["Result"], output.inputs["Image"])
+
+    scene.compositing_node_group = tree
+    scene.render.use_compositing = True
+
+    imageSettings.color_management = "OVERRIDE"
+    for k, v in DEPTH_VIEW_SETTINGS.items():
+        setattr(imageSettings.view_settings, k, v)
+
+    return state
+
+def restoreDepthPass(state):
+    scene = bpy.context.scene
+    scene.compositing_node_group = state["compositing_node_group"]
+    scene.render.use_compositing = state["use_compositing"]
+    imageSettings = scene.render.image_settings
+    for k, v in state["view_settings"].items():
+        setattr(imageSettings.view_settings, k, v)
+    imageSettings.color_management = state["color_management"]
+    state["view_layer"].use_pass_z = state["use_pass_z"]
+    if state["tree"] is not None:
+        bpy.data.node_groups.remove(state["tree"])
 
 def renderToCv(depthPass=False):
     image_path = renderFrame(depthPass)
@@ -959,6 +1026,9 @@ def modelSelector003(name, modelName):
 
     modelName = modelName.lower()
     latk_settings.dims = int(modelName.split("_")[0])
+    fp16Path = os.path.join("model", modelName + "_fp16.pth")
+    if os.path.exists(getModelPath(name, fp16Path)):
+        return Vox2Vox_PyTorch(name, fp16Path)
     return Vox2Vox_PyTorch(name, os.path.join("model", modelName + ".pth"))
 
 def modelSelector004(name, modelName):
@@ -1000,28 +1070,27 @@ def modelSelector004(name, modelName):
         else:
             return None
 
-def doInference003(name, net, verts, dims=256, seqMin=0.0, seqMax=1.0):
+def doInference003(name, net, verts, dims=256):
     latk_settings = bpy.context.scene.latk_settings
-    
+
+    origin, scale = getBinvoxTransform(verts, dims=dims)
+
     bv = vertsToBinvox(verts, dims, doFilter=latk_settings.do_filter)
-    
+
     if (latk_settings.do_write_input == True):
         writeTempBinvox(bv.data, dims, url="input.binvox")
-    
-    h5 = binvoxToH5(bv, dims=dims)
-    writeTempH5(h5)
 
-    fake_B = net.detect()
+    fake_B = net.detect(bv.data)
 
-    writeTempBinvox(fake_B, dims=dims)
-    verts = readTempBinvox(dims=dims)
-    dims_ = float(dims - 1)
+    if (latk_settings.do_write_input == True):
+        writeTempBinvox(fake_B, dims=dims, url="output.binvox")
 
-    for i in range(0, len(verts)):
-        x = remap(verts[i][0], 0.0, dims_, seqMin, seqMax)
-        y = remap(verts[i][1], 0.0, dims_, seqMin, seqMax)
-        z = remap(verts[i][2], 0.0, dims_, seqMin, seqMax)
-        verts[i] = Vector((x, y, z))
+    voxel_out = np.rint(fake_B).astype(np.uint8).reshape((dims, dims, dims))
+    verts_np = np.argwhere(voxel_out).astype(np.float64).reshape(-1, 3)[:, [1, 2, 0]]
+    # the model returns the volume with y and z swapped relative to what it was fed,
+    # so put the axes back before mapping the voxel indices into the source's space
+    verts_np = origin + verts_np * scale
+    verts = [Vector(v) for v in verts_np]
 
     return verts
 
@@ -1153,8 +1222,15 @@ def doVoxelOpCore(name, context, allFrames=False):
 
     net1 = None
     obj = ss()
-    la = latk.Latk(init=True)
+    la = latk.Latk(init=False)
     gp = fromLatkToGp(la, resizeTimeline = False)
+
+    # Get Edges draws twice into the one GP object made above: the edge points
+    # of the unmodified object, then the whole cloud as if it were off. Each
+    # pass gets a layer of its own, and only the full pass runs Operation 1.
+    if (op2 == "get_edges"):
+        getActiveLayer().name = "full"
+        getActiveGp().data.layers.new("edges")
 
     start = bpy.context.scene.frame_current
     end = start + 1
@@ -1166,9 +1242,6 @@ def doVoxelOpCore(name, context, allFrames=False):
     for i in range(start, end):
         goToFrame(i)
 
-        origCursorLocation = bpy.context.scene.cursor.location
-        bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
-
         #s(obj)
         #bpy.context.view_layer.objects.active = obj
         #bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -1177,75 +1250,75 @@ def doVoxelOpCore(name, context, allFrames=False):
         #verts, colors = getVertsAndColors(target=obj, useWorldSpace=False, useColors=True, useBmesh=False)
         verts, colors = getVertices(obj, getColors=True, worldSpace=False)
         #verts = getVertices(obj)
-        faces = getFaces(obj)
+        faces = getFaces(obj) if (op3 in ("contour_gen", "skel_gen")) else None
         matrix_world = obj.matrix_world
         
         #bounds = obj.dimensions
-        seqAbs = None #(bounds.x + bounds.y + bounds.z) / 3.0
-
-        seqMin = 0.0
-        seqMax = 1.0
-    
-        for vert in verts:
-            x = vert[0]
-            y = vert[1]
-            z = vert[2]
-            if (x < seqMin):
-                seqMin = x
-            if (x > seqMax):
-                seqMax = x
-            if (y < seqMin):
-                seqMin = y
-            if (y > seqMax):
-                seqMax = y
-            if (z < seqMin):
-                seqMin = z
-            if (z > seqMax):
-                seqMax = z
-
+        verts_np = np.array(verts)
+        seqMin = min(0.0, np.min(verts_np))
+        seqMax = max(1.0, np.max(verts_np))
         seqAbs = abs(seqMax - seqMin)
 
-        if (op1 != "none"):
-            if not net1:
-                net1 = loadModel003(name)    
-                dims = latk_settings.dims   
+        # Each pass is (layer, verts, colors, infer) and runs the stages below
+        # once. A None layer leaves the active one alone; infer says whether
+        # Operation 1 applies to it.
+        passes = [(None, verts, colors, True)]
 
-            avgPosOrig = None
-            if (latk_settings.do_recenter == True):
-                avgPosOrig = getAveragePosition(verts)
+        if (op2 == "get_edges"):
+            passes = [("full", verts, colors, True)]
+            vertsEdges = np.array(differenceEigenvalues(verts))
+            if (len(vertsEdges) == 0):
+                # A smooth shape has no edges to find at this threshold. Skip
+                # the edges pass instead of handing the stages below an empty
+                # cloud, which they have nothing to do but crash on -- the full
+                # pass still draws every point.
+                print("Get Edges found nothing at threshold " +
+                      str(round(latk_settings.edges_thresh, 4)) +
+                      ", drawing only the full pass of " + str(len(verts)) +
+                      " points. Raise Edges k_n or lower Edges thresh.")
+            else:
+                # The edges pass skips inference: it outlines the object as it
+                # is, so the model only has to run once, on the full pass.
+                passes.insert(0, ("edges", vertsEdges, transferVertexColors(verts, colors, vertsEdges), False))
 
-            vertsOrig = np.array(verts) #.copy()
-            verts = doInference003(name, net1, verts, dims, seqMin, seqMax)
+        for layerName, verts, colors, infer in passes:
+            if (layerName):
+                setActiveLayer(layerName)
 
-            if (latk_settings.do_recenter == True):
-                avgPosNew = getAveragePosition(verts)
-                diffPos = avgPosOrig - avgPosNew
-                for i in range(0, len(verts)):
-                    verts[i] = verts[i] + diffPos
+            if (op1 != "none" and infer):
+                if not net1:
+                    net1 = loadModel003(name)
+                    dims = latk_settings.dims
 
-            colors = transferVertexColors(vertsOrig, colors, verts)
+                avgPosOrig = None
+                if (latk_settings.do_recenter == True):
+                    avgPosOrig = getAveragePosition(verts)
 
-        if (op2 == "get_edges" and op1 == "none"):
-            vertsOrig = np.array(verts)
-            verts = differenceEigenvalues(verts)
-            colors = transferVertexColors(vertsOrig, colors, verts)           
+                vertsOrig = np.array(verts) #.copy()
+                verts = doInference003(name, net1, verts, dims)
 
-        bpy.context.scene.cursor.location = origCursorLocation
+                if (latk_settings.do_recenter == True):
+                    avgPosNew = getAveragePosition(verts)
+                    diffPos = np.array(avgPosOrig - avgPosNew)
+                    verts_np = np.array(verts, dtype=np.float64) + diffPos
+                    verts = [Vector(v) for v in verts_np]
 
-        #gp = None
+                colors = transferVertexColors(vertsOrig, colors, verts)
 
-        if (op3 == "stroke_gen"):
-            strokeGen(verts, colors, matrix_world=matrix_world, radius=seqAbs * latk_settings.strokegen_radius, minPointsCount=latk_settings.strokegen_minPointsCount) #, origin=obj.location) #limitPalette=context.scene.latk_settings.paletteLimit)
-        elif (op3 == "neural_gas"):
-            neuralGasGen(np.array(verts), colors, matrix_world=matrix_world, max_neurons=latk_settings.gas_max_neurons, max_iter=latk_settings.gas_max_iter, max_age=latk_settings.gas_max_age, l=latk_settings.gas_max_L)
-        elif (op3 == "neural_gas2"):
-            neuralGasGen2(np.array(verts), colors, matrix_world=matrix_world, max_neurons=latk_settings.gas_max_neurons, max_iter=latk_settings.gas_max_iter, max_age=latk_settings.gas_max_age, l=latk_settings.gas_max_L, radius=seqAbs * latk_settings.strokegen_radius, minPointsCount=latk_settings.strokegen_minPointsCount)
-        elif (op3 == "neural_gas3"):
-            neuralGasGen3(np.array(verts), colors, matrix_world=matrix_world, max_neurons=latk_settings.gas_max_neurons, max_iter=latk_settings.gas_max_iter, max_age=latk_settings.gas_max_age, l=latk_settings.gas_max_L, radius=seqAbs * latk_settings.strokegen_radius, minPointsCount=latk_settings.strokegen_minPointsCount)
-        elif (op3 == "contour_gen"): #and op1 == "none"):
-            contourGen(verts, faces, matrix_world=matrix_world)
-        elif (op3 == "skel_gen"): #and op1 == "none"):
-            skelGen(verts, faces, matrix_world=matrix_world)
+            #gp = None
+
+            if (op3 == "stroke_gen"):
+                strokeGen(verts, colors, matrix_world=matrix_world, radius=seqAbs * latk_settings.strokegen_radius, minPointsCount=latk_settings.strokegen_minPointsCount) #, origin=obj.location) #limitPalette=context.scene.latk_settings.paletteLimit)
+            elif (op3 == "neural_gas"):
+                neuralGasGen(np.array(verts), colors, matrix_world=matrix_world, max_neurons=latk_settings.gas_max_neurons, max_iter=latk_settings.gas_max_iter, max_age=latk_settings.gas_max_age, l=latk_settings.gas_max_L)
+            elif (op3 == "neural_gas2"):
+                neuralGasGen2(np.array(verts), colors, matrix_world=matrix_world, max_neurons=latk_settings.gas_max_neurons, max_iter=latk_settings.gas_max_iter, max_age=latk_settings.gas_max_age, l=latk_settings.gas_max_L, radius=seqAbs * latk_settings.strokegen_radius, minPointsCount=latk_settings.strokegen_minPointsCount)
+            elif (op3 == "neural_gas3"):
+                neuralGasGen3(np.array(verts), colors, matrix_world=matrix_world, max_neurons=latk_settings.gas_max_neurons, max_iter=latk_settings.gas_max_iter, max_age=latk_settings.gas_max_age, l=latk_settings.gas_max_L, radius=seqAbs * latk_settings.strokegen_radius, minPointsCount=latk_settings.strokegen_minPointsCount)
+            elif (op3 == "contour_gen"): #and op1 == "none"):
+                contourGen(verts, faces, matrix_world=matrix_world)
+            elif (op3 == "skel_gen"): #and op1 == "none"):
+                skelGen(verts, faces, matrix_world=matrix_world)
 
     if (latk_settings.do_modifiers == True):
         gp = getActiveGp()
