@@ -15,10 +15,10 @@ from . latk_tools import *
 from . latk_draw import *
 from . latk_svg import *
 
-def writeBrushStrokes(filepath=None, bake=True, roundValues=True, numPlaces=7, zipped=False, useScaleAndOffset=True, globalScale=Vector((0.1, 0.1, 0.1)), globalOffset=Vector((0.0, 0.0, 0.0))):
+def writeBrushStrokes(filepath=None, bake=True, roundValues=True, numPlaces=7, zipped=False, useScaleAndOffset=True, globalScale=Vector((0.1, 0.1, 0.1)), globalOffset=Vector((0.0, 0.0, 0.0)), radiusScale=10.0):
     if(bake == True):
         bakeFrames()
-    latkObj = fromGpToLatk(bake=bake, skipLocked=False, useScaleAndOffset=useScaleAndOffset, globalScale=globalScale, globalOffset=globalOffset)
+    latkObj = fromGpToLatk(bake=bake, skipLocked=False, useScaleAndOffset=useScaleAndOffset, globalScale=globalScale, globalOffset=globalOffset, radiusScale=radiusScale)
     latkObj.write(filepath=filepath, zipped=zipped, useScaleAndOffset=useScaleAndOffset, globalScale=globalScale, globalOffset=globalOffset)
     #~
     return {'FINISHED'}
@@ -40,7 +40,7 @@ def readBrushStrokes(filepath=None, resizeTimeline=True, useScaleAndOffset=True,
 rb = readBrushStrokes
 wb = writeBrushStrokes
 
-def fromGpToLatk(bake=False, skipLocked=False, useScaleAndOffset=False, globalScale=(1.0, 1.0, 1.0), globalOffset=(0.0, 0.0, 0.0)):
+def fromGpToLatk(bake=False, skipLocked=False, useScaleAndOffset=False, globalScale=(1.0, 1.0, 1.0), globalOffset=(0.0, 0.0, 0.0), radiusScale=1.0):
     print("Begin building Latk object from Grease Pencil...")
     if(bake == True):
         bakeFrames()
@@ -76,7 +76,7 @@ def fromGpToLatk(bake=False, skipLocked=False, useScaleAndOffset=False, globalSc
                         y = point.position[1]
                         z = point.position[2]
                         pressure = 1.0
-                        pressure = point.radius
+                        pressure = point.radius * radiusScale
                         strength = 1.0
                         strength = point.opacity
                         vertex_color = (0.0,0.0,0.0,0.0)
