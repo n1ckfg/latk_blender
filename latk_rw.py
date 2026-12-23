@@ -1646,6 +1646,39 @@ def getSculptrVrVolRes(val):
 
 # ~ ~ ~
 
+def _assignTiltBrushVertexGroups(gp, drawing, brush_point_indices):
+    for brush_name, indices in brush_point_indices.items():
+        if not brush_name or not indices:
+            continue
+        vg = gp.vertex_groups.get(brush_name)
+        if vg is None:
+            vg = gp.vertex_groups.new(name=brush_name)
+        drawing.vertex_group_assign(vg.name, indices, 1.0)
+
+def _getTiltJsonBrushName(strokeJson, data):
+    raw_brush = None
+    for key in ("brush", "brush_name", "brush_guid", "guid", "brushIdx", "brush_idx"):
+        if key in strokeJson:
+            raw_brush = strokeJson[key]
+            break
+    if raw_brush is None:
+        return None
+    if isinstance(raw_brush, bool):
+        return None
+    if isinstance(raw_brush, int):
+        brush_list = data.get("brushes") or data.get("BrushIndex")
+        if isinstance(brush_list, list) and 0 <= raw_brush < len(brush_list):
+            entry = brush_list[raw_brush]
+            if isinstance(entry, dict):
+                raw_brush = entry.get("name") or entry.get("guid")
+            else:
+                raw_brush = entry
+        else:
+            return "Brush_%s" % raw_brush
+    elif isinstance(raw_brush, dict):
+        raw_brush = raw_brush.get("name") or raw_brush.get("guid")
+    return get_tilt_brush_name(raw_brush)
+
 def importTiltBrush(filepath=None, vertSkip=1):
     globalScale = Vector((1, 1, 1))
     globalOffset = Vector((0, 0, 0))
@@ -1660,6 +1693,8 @@ def importTiltBrush(filepath=None, vertSkip=1):
         #~
         layer = gp.data.layers.new("TiltBrush", set_active=True)
         frame = layer.frames.new(1)
+        brush_point_indices = {}
+        point_offset = 0
         #~
         for tstroke in t.sketch.strokes:
             strokeColor = (0,0,0)
@@ -1695,16 +1730,17 @@ def importTiltBrush(filepath=None, vertSkip=1):
                         z = (z * globalScale[2]) + globalOffset[2]
                     pointGroup.append((x, y, z, pressure, strength))
                     #~
-            createColor(strokeColor)
-            frame.drawing.add_strokes(sizes=[1])
-            stroke = frame.drawing.strokes[len(frame.drawing.strokes)-1]
-            #stroke.display_mode = '3DSPACE'
-            #stroke.line_width = 100
-            stroke.material_index = gp.active_material_index
-            #stroke.points.add(len(pointGroup)) # add 4 points
-            stroke.add_points(len(pointGroup)-1) # is there already a 0 point 
-            for l, point in enumerate(pointGroup):
-                createPoint(stroke, l, (point[0], point[1], point[2]), point[3], point[4])
+            if len(pointGroup) > 0:
+                createColor(strokeColor)
+                frame.drawing.add_strokes(sizes=[len(pointGroup)])
+                stroke = frame.drawing.strokes[-1]
+                stroke.material_index = gp.active_material_index
+                for l, point in enumerate(pointGroup):
+                    createPoint(stroke, l, (point[0], point[1], point[2]), point[3], point[4])
+                brush_name = t.get_brush_name(tstroke.brush_idx)
+                brush_point_indices.setdefault(brush_name, []).extend(range(point_offset, point_offset + len(pointGroup)))
+                point_offset += len(pointGroup)
+        _assignTiltBrushVertexGroups(gp, frame.drawing, brush_point_indices)
         # ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
         """Prints out some rough information about the strokes.
         Pass a tiltbrush.tilt.Sketch instance."""
@@ -1738,6 +1774,8 @@ def importTiltBrush(filepath=None, vertSkip=1):
         #~
         layer = gp.data.layers.new("TiltBrush", set_active=True)
         frame = layer.frames.new(1)
+        brush_point_indices = {}
+        point_offset = 0
         #~
         for strokeJson in data["strokes"]:
             strokeColor = (0,0,0)
@@ -1774,16 +1812,17 @@ def importTiltBrush(filepath=None, vertSkip=1):
                             except:
                                 pass
 
-            if (vertsFailed==False):
+            if (vertsFailed==False and len(pointGroup) > 0):
                 createColor(strokeColor)
-                frame.drawing.add_strokes(sizes=[1])
-                stroke = frame.drawing.strokes[len(frame.drawing.strokes)-1]
+                frame.drawing.add_strokes(sizes=[len(pointGroup)])
+                stroke = frame.drawing.strokes[-1]
                 stroke.material_index = gp.active_material_index
-                #stroke = frame.drawing.strokes.new(getActiveColor().name)
-                #stroke.points.add(len(pointGroup)) # add 4 points
-                stroke.add_points(len(pointGroup)-1) # is there already a 0 point 
-                #stroke.draw_mode = "3DSPACE" # either of ("SCREEN", "3DSPACE", "2DSPACE", "2DIMAGE")  
                 for l, point in enumerate(pointGroup):
                     createPoint(stroke, l, (point[0], point[1], point[2]), point[3], point[4])
+                brush_name = _getTiltJsonBrushName(strokeJson, data)
+                if brush_name:
+                    brush_point_indices.setdefault(brush_name, []).extend(range(point_offset, point_offset + len(pointGroup)))
+                point_offset += len(pointGroup)
+        _assignTiltBrushVertexGroups(gp, frame.drawing, brush_point_indices)
            
     return {'FINISHED'}

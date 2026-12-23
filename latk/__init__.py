@@ -4,6 +4,8 @@ from . latk_main import LatkFrame
 from . latk_main import LatkStroke
 from . latk_main import LatkPoint
 
+from . latk_tilt import TILT_BRUSH_NAMES
+from . latk_tilt import get_tilt_brush_name
 from . latk_tilt import memoized_property
 from . latk_tilt import binfile
 from . latk_tilt import BadTilt
