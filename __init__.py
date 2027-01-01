@@ -153,6 +153,18 @@ class LightningArtistToolkitPreferences(bpy.types.AddonPreferences):
         default = False
     )
     
+    extraFormats_TiltBrush: bpy.props.BoolProperty(
+        name = 'Tilt Brush',
+        description = "Tilt Brush import",
+        default = True
+    )
+
+    extraFormats_ASC: bpy.props.BoolProperty(
+        name = 'ASC Point Cloud',
+        description = "ASC point cloud import/export",
+        default = False
+    )
+
     extraFormats_SculptrVR: bpy.props.BoolProperty(
         name = 'SculptrVR CSV',
         description = "SculptrVR CSV import/export",
@@ -237,22 +249,25 @@ class LightningArtistToolkitPreferences(bpy.types.AddonPreferences):
         box = layout.box()
         box.label(text="More import formats:")
         row = box.row()
+        row.prop(self, "extraFormats_TiltBrush")
+        row.prop(self, "extraFormats_ASC")
         row.prop(self, "extraFormats_Painter")
         row.prop(self, "extraFormats_GML")
+        row = box.row()
         row.prop(self, "extraFormats_SculptrVR")
         row.prop(self, "extraFormats_SVG")
-        row = box.row()
         row.prop(self, "extraFormats_Norman")
         row.prop(self, "extraFormats_VRDoodler")
 
         box = layout.box()
         box.label(text="More export formats:")
         row = box.row()
+        row.prop(self, "extraFormats_ASC")
         row.prop(self, "extraFormats_Painter")
         row.prop(self, "extraFormats_GML")
         row.prop(self, "extraFormats_SculptrVR")
-        row.prop(self, "extraFormats_SVG")
         row = box.row()
+        row.prop(self, "extraFormats_SVG")
         row.prop(self, "extraFormats_AfterEffects")
         row.prop(self, "extraFormats_FBXSequence")
         row.prop(self, "extraFormats_UnrealXYZ")
@@ -1921,8 +1936,10 @@ class ExportPainter(bpy.types.Operator, ExportHelper):
 
 def menu_func_import(self, context):
     self.layout.operator(ImportLatk.bl_idname, text="Latk Animation (.latk, .json)")
-    self.layout.operator(ImportTiltBrush.bl_idname, text="Latk - Tilt Brush (.tilt)")
-    self.layout.operator(ImportASC.bl_idname, text="Latk - ASC (.asc, .xyz)")
+    if (bpy.context.preferences.addons[__name__].preferences.extraFormats_TiltBrush == True):
+        self.layout.operator(ImportTiltBrush.bl_idname, text="Latk - Tilt Brush (.tilt)")
+    if (bpy.context.preferences.addons[__name__].preferences.extraFormats_ASC == True):
+        self.layout.operator(ImportASC.bl_idname, text="Latk - ASC (.asc, .xyz)")
     
     if (bpy.context.preferences.addons[__name__].preferences.extraFormats_Painter == True):
         self.layout.operator(ImportPainter.bl_idname, text="Latk - Corel Painter (.txt)")
@@ -1941,7 +1958,8 @@ def menu_func_import(self, context):
 def menu_func_export(self, context):
     self.layout.operator(ExportLatk.bl_idname, text="Latk Animation (.latk)")
     self.layout.operator(ExportLatkJson.bl_idname, text="Latk Animation (.json)")
-    self.layout.operator(ExportASC.bl_idname, text="Latk - ASC (.asc)")
+    if (bpy.context.preferences.addons[__name__].preferences.extraFormats_ASC == True):
+        self.layout.operator(ExportASC.bl_idname, text="Latk - ASC (.asc)")
         
     if (bpy.context.preferences.addons[__name__].preferences.extraFormats_Painter == True):
         self.layout.operator(ExportPainter.bl_idname, text="Latk - Corel Painter (.txt)")

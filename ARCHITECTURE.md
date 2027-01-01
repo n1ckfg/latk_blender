@@ -166,7 +166,7 @@ The `latk` package has no `bpy` dependency and defines an engine-agnostic stroke
 ### Preferences (`LightningArtistToolkitPreferences`)
 
 - **Feature flags**: `feature_Meshing` (default `True`), `feature_ShortcutButtons` (default `False`), `Backend` enum (`NONE`, `PYTORCH`, `ONNX`; default `PYTORCH`), and macOS-only `enableFullMps` (default `True`).
-- **Extra format flags**: `extraFormats_Painter`, `extraFormats_GML`, `extraFormats_SculptrVR`, `extraFormats_SVG`, `extraFormats_Norman`, `extraFormats_VRDoodler`, `extraFormats_AfterEffects`, `extraFormats_FBXSequence`, and `extraFormats_UnrealXYZ` dynamically gate entries in the File > Import and File > Export menus.
+- **Extra format flags**: `extraFormats_TiltBrush` (default `True`), `extraFormats_ASC` (default `False`), `extraFormats_Painter`, `extraFormats_GML`, `extraFormats_SculptrVR`, `extraFormats_SVG`, `extraFormats_Norman`, `extraFormats_VRDoodler`, `extraFormats_AfterEffects`, `extraFormats_FBXSequence`, and `extraFormats_UnrealXYZ` dynamically gate entries in the File > Import and File > Export menus.
 - **Built-in installers** (using `getPythonExe()` and `runCmd()`):
   - `latk_button.install_requirements` (`pip install -r requirements.txt`)
   - `latk_button.install_pytorch` (CUDA `cu126` index on Windows; default index on macOS/Linux)
@@ -205,8 +205,8 @@ Targets the Blender 5.0 **Grease Pencil v3** API:
 | Format | Operator `bl_idname` | Direction | Menu Gating | Implementation |
 | --- | --- | --- | --- | --- |
 | Latk (`.latk`, `.json`) | `import_scene.latk`, `export_scene.latk`, `export_scene.latkjson` | Import / Export | Always | `readBrushStrokes`, `writeBrushStrokes` |
-| Tilt Brush (`.tilt`) | `import_scene.tbjson` | Import | Always | `importTiltBrush` (binary `.tilt` via `latk.Tilt`, JSON branch also exists; assigns each stroke's points to a vertex group named for its resolved brush via `_assignTiltBrushVertexGroups` / `_getTiltJsonBrushName`) |
-| ASC / XYZ Point Cloud (`.asc`, `.xyz`) | `import_scene.asc`, `export_scene.asc` | Import / Export | Always | `importAsc` (mesh verts or GP `DOTS`), `exportAsc` |
+| Tilt Brush (`.tilt`) | `import_scene.tbjson` | Import | `extraFormats_TiltBrush` (default on) | `importTiltBrush` (binary `.tilt` via `latk.Tilt`, JSON branch also exists; assigns each stroke's points to a vertex group named for its resolved brush via `_assignTiltBrushVertexGroups` / `_getTiltJsonBrushName`) |
+| ASC / XYZ Point Cloud (`.asc`, `.xyz`) | `import_scene.asc`, `export_scene.asc` | Import / Export | `extraFormats_ASC` | `importAsc` (mesh verts or GP `DOTS`), `exportAsc` |
 | Corel Painter (`.txt`) | `import_scene.painter`, `export_scene.painter` | Import / Export | `extraFormats_Painter` | `importPainter`, `writePainter` |
 | GML (`.gml`) | `import_scene.gml`, `export_scene.gml` | Import / Export | `extraFormats_GML` | `gmlParser`, `writeGml` |
 | SculptrVR CSV (`.csv`) | `import_scene.sculptrvr`, `export_scene.sculptrvr` | Import / Export | `extraFormats_SculptrVR` | `importSculptrVr`, `exportSculptrVrCsv` (`SPHERE`/`SINGLE`/`LEGACY`) |
