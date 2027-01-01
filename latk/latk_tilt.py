@@ -15,6 +15,7 @@
 # limitations under the License.
 
 """Reads and writes .tilt files. The main export is 'class Tilt'."""
+import base64
 
 #__all__ = ('Tilt', 'Sketch', 'Stroke', 'ControlPoint', 'BadTilt', 'BadMetadata', 'MissingKey')
 
